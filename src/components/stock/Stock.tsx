@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Minus, Package, AlertTriangle } from "lucide-react";
 import { useOrdersStock } from "@/hooks/useOrdersStock";
+import { useUserUIState } from "@/hooks/useUserUIState";
+import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
 
 const countries = [
   { key: "maroc", label: "Maroc" },
@@ -18,11 +20,45 @@ const countries = [
 
 export function Stock() {
   const { stock, updateStock } = useOrdersStock();
+  const { state: uiState, saveStockPrefs } = useUserUIState();
+  const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [selectedProduct, setSelectedProduct] = useState<string>("");
   const [selectedCountry, setSelectedCountry] = useState<string>("");
   const [quantity, setQuantity] = useState<string>("");
   const [operation, setOperation] = useState<"add" | "remove">("add");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+  // Initialize from persisted prefs
+  useEffect(() => {
+    if (!uiState?.stock_prefs) return;
+    if (uiState.stock_prefs.lastCountry) setSelectedCountry(uiState.stock_prefs.lastCountry);
+    if (uiState.stock_prefs.lastOperation) setOperation(uiState.stock_prefs.lastOperation);
+  }, [uiState?.stock_prefs]);
+
+  // Pending prefs accumulation
+  const [pendingPrefs, setPendingPrefs] = useState<{ lastCountry?: string | null; lastOperation?: "add" | "remove" | null } | null>(null);
+
+  useEffect(() => {
+    if (!pendingPrefs) { registerSaveHandler(null); return; }
+    registerSaveHandler(async () => {
+      await saveStockPrefs({
+        lastCountry: (pendingPrefs.lastCountry ?? selectedCountry) || null,
+        lastOperation: (pendingPrefs.lastOperation ?? operation) || null,
+      });
+      setPendingPrefs(null);
+      setDirty(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPrefs]);
+
+  const onPrefsChange = useCallback((patch: Partial<{ lastCountry: string | null; lastOperation: "add" | "remove" | null }>) => {
+    setPendingPrefs({
+      lastCountry: selectedCountry || null,
+      lastOperation: operation || null,
+      ...patch,
+    });
+    setDirty(true);
+  }, [selectedCountry, operation, setDirty]);
 
   const getStockStatus = (stock: number) => {
     if (stock < 10) return { label: "Critique", color: "bg-destructive text-destructive-foreground" };
@@ -77,7 +113,7 @@ export function Stock() {
                 
                 <div>
                   <label className="text-sm font-medium">Pays</label>
-                  <Select value={selectedCountry} onValueChange={setSelectedCountry}>
+                  <Select value={selectedCountry} onValueChange={(v) => { setSelectedCountry(v); onPrefsChange({ lastCountry: v }); }}>
                     <SelectTrigger>
                       <SelectValue placeholder="Sélectionner un pays" />
                     </SelectTrigger>
@@ -97,7 +133,7 @@ export function Stock() {
                     <Button 
                       variant={operation === "add" ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setOperation("add")}
+                      onClick={() => { setOperation("add"); onPrefsChange({ lastOperation: "add" }); }}
                     >
                       <Plus className="h-4 w-4 mr-1" />
                       Entrée
@@ -105,7 +141,7 @@ export function Stock() {
                     <Button 
                       variant={operation === "remove" ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setOperation("remove")}
+                      onClick={() => { setOperation("remove"); onPrefsChange({ lastOperation: "remove" }); }}
                     >
                       <Minus className="h-4 w-4 mr-1" />
                       Sortie

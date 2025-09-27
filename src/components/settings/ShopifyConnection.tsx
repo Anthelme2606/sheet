@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,8 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { AlertCircle, CheckCircle, ShoppingBag } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useIntegrationSettings } from "@/hooks/useIntegrationSettings";
+import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
 
 export function ShopifyConnection() {
+  const { settings, saveSettings } = useIntegrationSettings();
+  const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [shopifyConfig, setShopifyConfig] = useState({
@@ -18,6 +22,32 @@ export function ShopifyConnection() {
     accessToken: ""
   });
   const { toast } = useToast();
+
+  // Load persisted settings when available
+  useEffect(() => {
+    if (!settings) return;
+    setIsConnected(!!settings.shop_connected);
+    setShopifyConfig({
+      shopDomain: settings.shop_domain ?? "",
+      apiKey: settings.shop_api_key ?? "",
+      apiSecret: settings.shop_api_secret ?? "",
+      accessToken: settings.shop_access_token ?? "",
+    });
+  }, [settings]);
+
+  const registerSave = useCallback(() => {
+    registerSaveHandler(async () => {
+      await saveSettings({
+        shop_connected: isConnected,
+        shop_domain: shopifyConfig.shopDomain || null,
+        shop_api_key: shopifyConfig.apiKey || null,
+        shop_api_secret: shopifyConfig.apiSecret || null,
+        shop_access_token: shopifyConfig.accessToken || null,
+      });
+      setDirty(false);
+      toast({ title: "Préférences enregistrées", description: "Configuration Shopify sauvegardée" });
+    });
+  }, [registerSaveHandler, saveSettings, isConnected, shopifyConfig, setDirty, toast]);
 
   const handleConnect = async () => {
     setIsLoading(true);
@@ -39,6 +69,14 @@ export function ShopifyConnection() {
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       setIsConnected(true);
+      await saveSettings({
+        shop_connected: true,
+        shop_domain: shopifyConfig.shopDomain || null,
+        shop_api_key: shopifyConfig.apiKey || null,
+        shop_api_secret: shopifyConfig.apiSecret || null,
+        shop_access_token: shopifyConfig.accessToken || null,
+      });
+      setDirty(false);
       toast({
         title: "Connexion réussie",
         description: "Votre boutique Shopify a été connectée avec succès",
@@ -62,10 +100,24 @@ export function ShopifyConnection() {
       apiSecret: "",
       accessToken: ""
     });
+    saveSettings({
+      shop_connected: false,
+      shop_domain: null,
+      shop_api_key: null,
+      shop_api_secret: null,
+      shop_access_token: null,
+    });
     toast({
       title: "Déconnexion",
       description: "Shopify a été déconnecté",
     });
+  };
+
+  // Mark dirty on field change and register save handler
+  const onFieldChange = (patch: Partial<typeof shopifyConfig>) => {
+    setShopifyConfig(prev => ({ ...prev, ...patch }));
+    setDirty(true);
+    registerSave();
   };
 
   return (
@@ -113,7 +165,7 @@ export function ShopifyConnection() {
                 id="shopDomain"
                 placeholder="monshop.myshopify.com"
                 value={shopifyConfig.shopDomain}
-                onChange={(e) => setShopifyConfig(prev => ({ ...prev, shopDomain: e.target.value }))}
+                onChange={(e) => onFieldChange({ shopDomain: e.target.value })}
               />
               <p className="text-xs text-muted-foreground">
                 Le domaine de votre boutique Shopify (ex: monshop.myshopify.com)
@@ -127,7 +179,7 @@ export function ShopifyConnection() {
                 type="password"
                 placeholder="Entrez votre clé API Shopify"
                 value={shopifyConfig.apiKey}
-                onChange={(e) => setShopifyConfig(prev => ({ ...prev, apiKey: e.target.value }))}
+                onChange={(e) => onFieldChange({ apiKey: e.target.value })}
               />
             </div>
 
@@ -138,7 +190,7 @@ export function ShopifyConnection() {
                 type="password"
                 placeholder="Entrez votre secret API Shopify"
                 value={shopifyConfig.apiSecret}
-                onChange={(e) => setShopifyConfig(prev => ({ ...prev, apiSecret: e.target.value }))}
+                onChange={(e) => onFieldChange({ apiSecret: e.target.value })}
               />
             </div>
 
@@ -149,7 +201,7 @@ export function ShopifyConnection() {
                 type="password"
                 placeholder="Entrez votre token d'accès Shopify"
                 value={shopifyConfig.accessToken}
-                onChange={(e) => setShopifyConfig(prev => ({ ...prev, accessToken: e.target.value }))}
+                onChange={(e) => onFieldChange({ accessToken: e.target.value })}
               />
             </div>
           </div>

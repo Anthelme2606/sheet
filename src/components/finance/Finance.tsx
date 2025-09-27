@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,14 +9,39 @@ import { useOrdersStock } from "@/hooks/useOrdersStock";
 import { Download, Calculator, TrendingUp, TrendingDown, Megaphone } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
+import { useUserUIState } from "@/hooks/useUserUIState";
+import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
 
 export function Finance() {
   const { orders } = useOrdersStock();
+  const { state: uiState, saveFinancePrefs } = useUserUIState();
+  const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [selectedDateRange, setSelectedDateRange] = useState<DateRange>({
     from: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     to: new Date()
   });
   const [fraisAds, setFraisAds] = useState<number>(0);
+
+  // Load persisted finance prefs
+  useEffect(() => {
+    if (!uiState?.finance_prefs) return;
+    const f = uiState.finance_prefs;
+    setSelectedDateRange({ from: new Date(f.from), to: new Date(f.to) });
+    setFraisAds(f.fraisAds ?? 0);
+  }, [uiState?.finance_prefs]);
+
+  // Register save handler when changes pending
+  useEffect(() => {
+    registerSaveHandler(async () => {
+      await saveFinancePrefs({
+        from: selectedDateRange.from.toISOString(),
+        to: selectedDateRange.to.toISOString(),
+        fraisAds,
+      });
+      setDirty(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDateRange.from, selectedDateRange.to, fraisAds]);
 
   // Filtrer les commandes par date
   const filteredOrders = orders.filter(order => {

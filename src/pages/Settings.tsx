@@ -1,4 +1,3 @@
-import { ShopifyConnection } from "@/components/settings/ShopifyConnection";
 import { GoogleSheetsConnection } from "@/components/settings/GoogleSheetsConnection";
 
 export default function SettingsPage() {
@@ -10,7 +9,6 @@ export default function SettingsPage() {
       </div>
       
       <div className="space-y-6">
-        <ShopifyConnection />
         <GoogleSheetsConnection />
       </div>
     </div>

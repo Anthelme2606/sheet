@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 type User = {
   id: string;
   email: string;
+  name?: string;
 };
 
 type AuthContextType = {
@@ -14,6 +15,8 @@ type AuthContextType = {
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
+  updateEmail: (newEmail: string) => Promise<void>;
+  updateProfileData: (data: { name?: string }) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -35,6 +38,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setUser({
             id: session.user.id,
             email: session.user.email || '',
+            name: (session.user.user_metadata?.full_name as string | undefined) || '',
           });
         }
       } catch (error) {
@@ -52,6 +56,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setUser({
           id: session.user.id,
           email: session.user.email || '',
+          name: (session.user.user_metadata?.full_name as string | undefined) || '',
         });
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
@@ -89,6 +94,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (error) throw error;
   };
 
+  const refreshUser = async () => {
+    const { data: { user: fresh } } = await supabase.auth.getUser();
+    if (fresh) {
+      setUser({
+        id: fresh.id,
+        email: fresh.email || '',
+        name: (fresh.user_metadata?.full_name as string | undefined) || '',
+      });
+    }
+  };
+
+  const updateEmail = async (newEmail: string) => {
+    const { error } = await supabase.auth.updateUser({ email: newEmail });
+    if (error) throw error;
+    await refreshUser();
+  };
+
+  const updateProfileData = async (data: { name?: string }) => {
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        ...(data.name !== undefined ? { full_name: data.name } : {}),
+      },
+    });
+    if (error) throw error;
+    await refreshUser();
+  };
+
   const value: AuthContextType = {
     user,
     loading,
@@ -97,6 +129,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     signOut,
     resetPassword,
     updatePassword,
+    updateEmail,
+    updateProfileData,
   };
 
   return React.createElement(AuthContext.Provider, { value }, children);

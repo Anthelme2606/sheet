@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { isWithinInterval, parseISO, isToday, format } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { GoogleSheetViewer } from "./GoogleSheetViewer";
+import { useUserUIState } from "@/hooks/useUserUIState";
+import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
 
 export type DateRange = {
   from: Date;
@@ -50,14 +52,17 @@ export function Orders() {
     isLoading: isSheetsLoading
   } = useGoogleSheets();
   
+  const { state: uiState, saveOrdersFilters } = useUserUIState();
+  const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [countryFilter, setCountryFilter] = useState("all");
   const [userCountry] = useState("Sénégal");
-  const [dateRange, setDateRange] = useState<DateRange>({ 
-    from: new Date(), 
-    to: new Date() 
+  const [dateRange, setDateRange] = useState<DateRange>({
+    from: new Date(),
+    to: new Date(),
   });
+  const [pendingFilters, setPendingFilters] = useState<{ search: string; status: string; country: string; from: Date; to: Date } | null>(null);
   const [editingOrder, setEditingOrder] = useState<string | null>(null);
   const [fraisLivraison, setFraisLivraison] = useState<string>("");
   const [selectedMotif, setSelectedMotif] = useState<string>("");
@@ -67,6 +72,50 @@ export function Orders() {
   const [showQuickSetup, setShowQuickSetup] = useState(false);
   const [quickSheetUrl, setQuickSheetUrl] = useState("");
   const { toast } = useToast();
+
+  // Initialize filters from persisted UI state
+  useEffect(() => {
+    if (!uiState?.orders_filters) return;
+    const f = uiState.orders_filters;
+    setSearch(f.search ?? "");
+    setStatusFilter(f.status ?? "all");
+    setCountryFilter(f.country ?? "all");
+    setDateRange({ from: new Date(f.from), to: new Date(f.to) });
+  }, [uiState?.orders_filters]);
+
+  // Register Save handler when there are pending filter changes
+  useEffect(() => {
+    if (!pendingFilters) {
+      registerSaveHandler(null);
+      return;
+    }
+    registerSaveHandler(async () => {
+      await saveOrdersFilters({
+        search: pendingFilters.search,
+        status: pendingFilters.status,
+        country: pendingFilters.country,
+        from: pendingFilters.from.toISOString(),
+        to: pendingFilters.to.toISOString(),
+      });
+      setPendingFilters(null);
+      setDirty(false);
+      toast({ title: "Filtres enregistrés", description: "Vos filtres de commandes ont été sauvegardés" });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingFilters]);
+
+  const onFiltersChange = useCallback((patch: Partial<{ search: string; status: string; country: string; from: Date; to: Date }>) => {
+    const next = {
+      search,
+      status: statusFilter,
+      country: countryFilter,
+      from: dateRange.from,
+      to: dateRange.to,
+      ...patch,
+    };
+    setPendingFilters(next);
+    setDirty(true);
+  }, [search, statusFilter, countryFilter, dateRange, setDirty]);
 
   // Auto sync with Google Sheets every 5 minutes if connected
   useEffect(() => {
@@ -113,12 +162,12 @@ export function Orders() {
         setLastSync(new Date());
         toast({
           title: "Synchronisation complète",
-          description: "Shopify et Google Sheets synchronisés avec succès",
+          description: "Données synchronisées avec Google Sheets",
         });
       } else {
         toast({
-          title: "Synchronisation Shopify",
-          description: "Les commandes Shopify ont été synchronisées",
+          title: "Synchronisation",
+          description: "Les commandes ont été synchronisées",
         });
       }
     } catch (error) {
@@ -291,7 +340,7 @@ export function Orders() {
             variant="outline"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${isSyncing ? 'animate-spin' : ''}`} />
-            {isSyncing ? 'Synchronisation...' : sheetsConfig.isConnected ? 'Sync All' : 'Sync Shopify'}
+            {isSyncing ? 'Synchronisation...' : sheetsConfig.isConnected ? 'Sync All' : 'Synchroniser'}
           </Button>
         </div>
 
@@ -322,7 +371,7 @@ export function Orders() {
                   <Calendar className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm font-medium">Période d'analyse</span>
                 </div>
-                <DateFilter onDateChange={setDateRange} />
+                <DateFilter onDateChange={(rng) => { setDateRange(rng); onFiltersChange({ from: rng.from, to: rng.to }); }} />
               </div>
 
               {/* Filters */}
@@ -332,12 +381,12 @@ export function Orders() {
                   <Input
                     placeholder="Rechercher par ID, produit ou client..."
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => { setSearch(e.target.value); onFiltersChange({ search: e.target.value }); }}
                     className="pl-8"
                   />
                 </div>
                 
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); onFiltersChange({ status: v }); }}>
                   <SelectTrigger className="w-full sm:w-[180px]">
                     <SelectValue placeholder="Statut" />
                   </SelectTrigger>
@@ -351,7 +400,7 @@ export function Orders() {
                   </SelectContent>
                 </Select>
 
-                <Select value={countryFilter} onValueChange={setCountryFilter}>
+                <Select value={countryFilter} onValueChange={(v) => { setCountryFilter(v); onFiltersChange({ country: v }); }}>
                   <SelectTrigger className="w-full sm:w-[180px]">
                     <SelectValue placeholder="Pays" />
                   </SelectTrigger>

@@ -15,6 +15,8 @@ import SettingsPage from "./pages/Settings";
 import LoginPage from "./pages/LoginPage";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { UnsavedChangesProvider } from "@/contexts/UnsavedChangesContext";
+import { SaveBar } from "@/components/ui/SaveBar";
 import SignupPage from "./pages/SignupPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
@@ -31,17 +33,19 @@ const AppLayout = () => {
         <div className="flex items-center justify-between p-4 border-b">
           <div className="flex items-center gap-2">
             <SidebarTrigger />
-            <h1 className="font-semibold">Dashboard E-commerce COD</h1>
+            <h1 className="font-semibold">Dashboard Cod-afrik </h1>
           </div>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">{user?.email ?? ""}</span>
-            <button 
-              onClick={() => signOut()}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Déconnexion
-            </button>
-          </div>
+          {user && (
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-muted-foreground">{user.email}</span>
+              <button 
+                onClick={() => signOut()}
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Déconnexion
+              </button>
+            </div>
+          )}
         </div>
         <div className="p-6">
           <Routes>
@@ -82,25 +86,27 @@ const AppLayout = () => {
     </div>
   );
 };
-
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <BrowserRouter>
-        <AuthProvider>
-          <SidebarProvider>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
-              <Route path="/*" element={<AppLayout />} />
-            </Routes>
-          </SidebarProvider>
-        </AuthProvider>
-      </BrowserRouter>
+      <UnsavedChangesProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <SidebarProvider>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignupPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/*" element={<AppLayout />} />
+              </Routes>
+              <SaveBar />
+            </SidebarProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </UnsavedChangesProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );
