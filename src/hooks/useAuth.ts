@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 
 type User = {
@@ -13,6 +12,8 @@ type AuthContextType = {
   login: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -24,7 +25,6 @@ type AuthProviderProps = {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
   useEffect(() => {
     // Vérifier si l'utilisateur est déjà connecté
@@ -53,17 +53,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
           id: session.user.id,
           email: session.user.email || '',
         });
-        navigate('/');
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
-        navigate('/login');
       }
     });
 
     return () => {
       subscription?.unsubscribe();
     };
-  }, [navigate]);
+  }, []);
 
   const login = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -80,12 +78,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (error) throw error;
   };
 
+  const resetPassword = async (email: string) => {
+    const redirectTo = `${window.location.origin}/reset-password`;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw error;
+  };
+
+  const updatePassword = async (newPassword: string) => {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+  };
+
   const value: AuthContextType = {
     user,
     loading,
     login,
     signUp,
     signOut,
+    resetPassword,
+    updatePassword,
   };
 
   return React.createElement(AuthContext.Provider, { value }, children);

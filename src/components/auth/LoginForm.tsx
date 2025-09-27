@@ -1,29 +1,47 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 
 export function LoginForm() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState("");
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/";
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
+  const schema = z.object({
+    email: z.string().email("Email invalide"),
+    password: z
+      .string()
+      .min(8, "Au moins 8 caractères")
+  });
+
+  type FormValues = z.infer<typeof schema>;
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+
+  const onSubmit = async (values: FormValues) => {
     setIsLoading(true);
     
     try {
-      await login(email, password);
-      navigate("/dashboard");
+      await login(values.email, values.password);
+      toast.success("Connexion réussie");
+      navigate(from, { replace: true });
     } catch (err) {
-      setError("Échec de la connexion. Vérifiez vos identifiants.");
+      toast.error("Échec de la connexion. Vérifiez vos identifiants.");
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -39,7 +57,7 @@ export function LoginForm() {
         </p>
       </div>
       <div className="grid gap-6">
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit(onSubmit)}>
           <div className="grid gap-4">
             <div className="grid gap-1">
               <Label htmlFor="email">Email</Label>
@@ -51,10 +69,12 @@ export function LoginForm() {
                 autoComplete="email"
                 autoCorrect="off"
                 disabled={isLoading}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                {...register("email")}
                 required
               />
+              {errors.email && (
+                <p className="text-sm font-medium text-destructive">{errors.email.message}</p>
+              )}
             </div>
             <div className="grid gap-1">
               <div className="flex items-center">
@@ -66,20 +86,27 @@ export function LoginForm() {
                 type="password"
                 autoComplete="current-password"
                 disabled={isLoading}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                {...register("password")}
                 required
               />
+              {errors.password && (
+                <p className="text-sm font-medium text-destructive">{errors.password.message}</p>
+              )}
             </div>
-            {error && (
-              <p className="text-sm font-medium text-destructive">{error}</p>
-            )}
             <Button disabled={isLoading} type="submit">
               {isLoading && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
               Se connecter
             </Button>
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
+              <Link to="/signup" className="hover:text-foreground underline underline-offset-4">
+                Créer un compte
+              </Link>
+              <Link to="/forgot-password" className="hover:text-foreground underline underline-offset-4">
+                Mot de passe oublié ?
+              </Link>
+            </div>
           </div>
         </form>
       </div>

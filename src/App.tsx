@@ -15,15 +15,14 @@ import SettingsPage from "./pages/Settings";
 import LoginPage from "./pages/LoginPage";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import SignupPage from "./pages/SignupPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 
 const queryClient = new QueryClient();
 
 const AppLayout = () => {
   const { user, signOut } = useAuth();
-  
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
 
   return (
     <div className="flex min-h-screen w-full">
@@ -35,7 +34,7 @@ const AppLayout = () => {
             <h1 className="font-semibold">Dashboard E-commerce COD</h1>
           </div>
           <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">{user.email}</span>
+            <span className="text-sm text-muted-foreground">{user?.email ?? ""}</span>
             <button 
               onClick={() => signOut()}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -94,6 +93,9 @@ const App = () => (
           <SidebarProvider>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/*" element={<AppLayout />} />
             </Routes>
           </SidebarProvider>
