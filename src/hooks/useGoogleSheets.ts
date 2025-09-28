@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { Order } from './useOrdersStock';
 
@@ -34,13 +34,26 @@ export function useGoogleSheets() {
     isConnected: false
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [lastSync, setLastSync] = useState<Date | null>(null);
+  const [syncInterval, setSyncInterval] = useState<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
 
   const updateConfig = useCallback((newConfig: Partial<GoogleSheetsConfig>) => {
-    setConfig(prev => ({ ...prev, ...newConfig }));
+    setConfig(prev => {
+      const updated = { ...prev, ...newConfig };
+
+      // Si la connexion change, déclencher la synchronisation
+      if (newConfig.isConnected && newConfig.isConnected !== prev.isConnected) {
+        setTimeout(() => {
+          syncWithOrders();
+        }, 1000); // Délai pour permettre à l'interface de se mettre à jour
+      }
+
+      return updated;
+    });
   }, []);
 
-  const convertGoogleSheetsToOrder = (gsOrder: GoogleSheetsOrder): Order => {
+  const convertGoogleSheetsToOrder = useCallback((gsOrder: GoogleSheetsOrder): Order => {
     return {
       id: gsOrder.numeroCommande,
       produit: gsOrder.nomProduit,
@@ -53,9 +66,9 @@ export function useGoogleSheets() {
       fraisLivraison: 0, // À calculer ou récupérer
       coutProduit: gsOrder.prix * gsOrder.quantite
     };
-  };
+  }, []);
 
-  const convertOrderToGoogleSheets = (order: Order): GoogleSheetsOrder => {
+  const convertOrderToGoogleSheets = useCallback((order: Order): GoogleSheetsOrder => {
     return {
       date: order.date,
       numeroCommande: order.id,
@@ -70,7 +83,7 @@ export function useGoogleSheets() {
       details: '',
       status: order.statut
     };
-  };
+  }, []);
 
   const fetchOrdersFromSheet = useCallback(async (): Promise<Order[]> => {
     if (!config.isConnected) {
@@ -82,7 +95,7 @@ export function useGoogleSheets() {
       // Ici, nous ferions l'appel à l'API Google Sheets
       // Pour l'instant, simulation
       await new Promise(resolve => setTimeout(resolve, 2000));
-      
+
       // Simuler des données récupérées du sheet
       const mockGoogleSheetsData: GoogleSheetsOrder[] = [
         {
@@ -102,7 +115,8 @@ export function useGoogleSheets() {
       ];
 
       const orders = mockGoogleSheetsData.map(convertGoogleSheetsToOrder);
-      
+      setLastSync(new Date());
+
       toast({
         title: "Synchronisation réussie",
         description: `${orders.length} commandes récupérées depuis Google Sheets`,
@@ -119,7 +133,7 @@ export function useGoogleSheets() {
     } finally {
       setIsLoading(false);
     }
-  }, [config, toast]);
+  }, [config, toast, convertGoogleSheetsToOrder]);
 
   const updateOrderStatusInSheet = useCallback(async (orderId: string, newStatus: string): Promise<void> => {
     if (!config.isConnected) {
@@ -130,9 +144,9 @@ export function useGoogleSheets() {
       // Ici, nous mettrions à jour le status dans Google Sheets
       // Pour l'instant, simulation
       await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
       console.log(`Mise à jour du statut de la commande ${orderId} vers ${newStatus} dans Google Sheets`);
-      
+
     } catch (error) {
       console.error('Erreur lors de la mise à jour du status dans Google Sheets:', error);
       toast({
@@ -150,11 +164,11 @@ export function useGoogleSheets() {
 
     try {
       const sheetOrders = await fetchOrdersFromSheet();
-      
+
       // Fusionner les commandes locales avec celles du sheet
       // Priorité aux données du sheet pour les nouvelles commandes
       const mergedOrders = [...localOrders];
-      
+
       sheetOrders.forEach(sheetOrder => {
         const existingIndex = mergedOrders.findIndex(order => order.id === sheetOrder.id);
         if (existingIndex >= 0) {
@@ -173,13 +187,56 @@ export function useGoogleSheets() {
     }
   }, [config, fetchOrdersFromSheet]);
 
+  // Fonction de synchronisation automatique avec les commandes locales
+  const syncWithOrders = useCallback(async () => {
+    if (!config.isConnected) return;
+
+    try {
+      setIsLoading(true);
+
+      // Simuler la récupération des commandes depuis une source locale
+      // Dans un vrai environnement, ceci viendrait de votre hook useOrdersStock
+      const localOrders: Order[] = [];
+
+      const updatedOrders = await syncOrdersWithSheet(localOrders);
+      setLastSync(new Date());
+
+      toast({
+        title: "Synchronisation automatique",
+        description: `Données synchronisées avec Google Sheets`,
+      });
+
+      return updatedOrders;
+    } catch (error) {
+      console.error('Erreur lors de la synchronisation automatique:', error);
+      toast({
+        title: "Erreur de synchronisation",
+        description: "Impossible de synchroniser avec Google Sheets",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [config, syncOrdersWithSheet, toast]);
+
+  // Nettoyer l'intervalle lors du démontage
+  useEffect(() => {
+    return () => {
+      if (syncInterval) {
+        clearInterval(syncInterval);
+      }
+    };
+  }, [syncInterval]);
+
   return {
     config,
     updateConfig,
     isLoading,
+    lastSync,
     fetchOrdersFromSheet,
     updateOrderStatusInSheet,
     syncOrdersWithSheet,
+    syncWithOrders,
     convertGoogleSheetsToOrder,
     convertOrderToGoogleSheets
   };

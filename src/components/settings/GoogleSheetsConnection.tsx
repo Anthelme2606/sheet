@@ -9,16 +9,18 @@ import { AlertCircle, CheckCircle, FileSpreadsheet, RefreshCw } from "lucide-rea
 import { useToast } from "@/hooks/use-toast";
 import { useIntegrationSettings } from "@/hooks/useIntegrationSettings";
 import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
+import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 
 export function GoogleSheetsConnection() {
   const { settings, loading, error, saveSettings, markLastSyncNow } = useIntegrationSettings();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
+  const { syncWithOrders, config: sheetsConfig } = useGoogleSheets();
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<Date | null>(null);
   const [useDirectLink, setUseDirectLink] = useState(true);
-  const [sheetsConfig, setSheetsConfig] = useState({
+  const [localSheetsConfig, setLocalSheetsConfig] = useState({
     spreadsheetId: "",
     sheetName: "Commandes",
     apiKey: "",
@@ -31,7 +33,7 @@ export function GoogleSheetsConnection() {
     if (!settings) return;
     setIsConnected(!!settings.gs_connected);
     setLastSync(settings.gs_last_sync ? new Date(settings.gs_last_sync) : null);
-    setSheetsConfig(prev => ({
+    setLocalSheetsConfig(prev => ({
       ...prev,
       spreadsheetId: settings.gs_spreadsheet_id ?? "",
       sheetName: settings.gs_sheet_name ?? "Commandes",
@@ -47,22 +49,22 @@ export function GoogleSheetsConnection() {
     registerSaveHandler(async () => {
       await saveSettings({
         gs_connected: isConnected,
-        gs_spreadsheet_id: sheetsConfig.spreadsheetId || null,
-        gs_sheet_name: sheetsConfig.sheetName || null,
-        gs_api_key: sheetsConfig.apiKey || null,
-        gs_sheet_url: sheetsConfig.sheetUrl || null,
+        gs_spreadsheet_id: localSheetsConfig.spreadsheetId || null,
+        gs_sheet_name: localSheetsConfig.sheetName || null,
+        gs_api_key: localSheetsConfig.apiKey || null,
+        gs_sheet_url: localSheetsConfig.sheetUrl || null,
       });
       setDirty(false);
       toast({ title: "Préférences enregistrées", description: "Configuration Google Sheets sauvegardée" });
     });
-  }, [registerSaveHandler, saveSettings, isConnected, sheetsConfig, setDirty, toast]);
+  }, [registerSaveHandler, saveSettings, isConnected, localSheetsConfig, setDirty, toast]);
 
   const handleConnect = async () => {
     setIsLoading(true);
     let extractedId: string | null = null;
-    
+
     if (useDirectLink) {
-      if (!sheetsConfig.sheetUrl) {
+      if (!localSheetsConfig.sheetUrl) {
         toast({
           title: "Erreur",
           description: "Veuillez entrer l'URL du Google Sheet",
@@ -71,9 +73,9 @@ export function GoogleSheetsConnection() {
         setIsLoading(false);
         return;
       }
-      
+
       // Extraire l'ID du spreadsheet depuis l'URL
-      const urlMatch = sheetsConfig.sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      const urlMatch = localSheetsConfig.sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
       if (!urlMatch) {
         toast({
           title: "URL invalide",
@@ -83,12 +85,12 @@ export function GoogleSheetsConnection() {
         setIsLoading(false);
         return;
       }
-      
+
       // Mettre à jour l'ID extrait
       extractedId = urlMatch[1];
-      setSheetsConfig(prev => ({ ...prev, spreadsheetId: extractedId! }));
+      setLocalSheetsConfig(prev => ({ ...prev, spreadsheetId: extractedId! }));
     } else {
-      if (!sheetsConfig.spreadsheetId || !sheetsConfig.apiKey) {
+      if (!localSheetsConfig.spreadsheetId || !localSheetsConfig.apiKey) {
         toast({
           title: "Erreur",
           description: "Veuillez remplir l'ID du spreadsheet et la clé API",
@@ -102,23 +104,33 @@ export function GoogleSheetsConnection() {
     try {
       // Validation de la connexion Google Sheets
       await new Promise(resolve => setTimeout(resolve, 2000));
-      
+
       setIsConnected(true);
       setLastSync(new Date());
       // persist connected state
       await saveSettings({
         gs_connected: true,
-        gs_spreadsheet_id: (useDirectLink ? sheetsConfig.spreadsheetId || extractedId || null : sheetsConfig.spreadsheetId || null),
-        gs_sheet_name: sheetsConfig.sheetName || null,
-        gs_api_key: useDirectLink ? null : (sheetsConfig.apiKey || null),
-        gs_sheet_url: useDirectLink ? (sheetsConfig.sheetUrl || null) : null,
+        gs_spreadsheet_id: (useDirectLink ? localSheetsConfig.spreadsheetId || extractedId || null : localSheetsConfig.spreadsheetId || null),
+        gs_sheet_name: localSheetsConfig.sheetName || null,
+        gs_api_key: useDirectLink ? null : (localSheetsConfig.apiKey || null),
+        gs_sheet_url: useDirectLink ? (localSheetsConfig.sheetUrl || null) : null,
         gs_last_sync: new Date().toISOString(),
       });
       setDirty(false);
       toast({
         title: "Connexion réussie",
-        description: "Google Sheets a été connecté avec succès",
+        description: "Google Sheets a été connecté avec succès. Synchronisation en cours...",
       });
+
+      // Déclencher une synchronisation automatique après connexion
+      setTimeout(async () => {
+        try {
+          await handleSync();
+        } catch (error) {
+          console.error('Erreur lors de la synchronisation automatique:', error);
+        }
+      }, 1000);
+
     } catch (error) {
       toast({
         title: "Erreur de connexion",
@@ -126,13 +138,13 @@ export function GoogleSheetsConnection() {
         variant: "destructive",
       });
     }
-    
+
     setIsLoading(false);
   };
 
   const handleDisconnect = () => {
     setIsConnected(false);
-    setSheetsConfig({
+    setLocalSheetsConfig({
       spreadsheetId: "",
       sheetName: "Commandes",
       apiKey: "",
@@ -154,11 +166,13 @@ export function GoogleSheetsConnection() {
   };
 
   const handleSync = async () => {
+    if (!isConnected) return;
+
     setIsSyncing(true);
     try {
-      // Synchronisation manuelle avec Google Sheets
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      
+      // Synchronisation avec les commandes locales
+      await syncWithOrders();
+
       setLastSync(new Date());
       await markLastSyncNow();
       toast({
@@ -184,11 +198,11 @@ export function GoogleSheetsConnection() {
     }, 5 * 60 * 1000); // 5 minutes
 
     return () => clearInterval(interval);
-  }, [isConnected]);
+  }, [isConnected, syncWithOrders]);
 
   // Mark dirty on any local field change and setup save handler
-  const onFieldChange = (patch: Partial<typeof sheetsConfig>) => {
-    setSheetsConfig(prev => ({ ...prev, ...patch }));
+  const onFieldChange = (patch: Partial<typeof localSheetsConfig>) => {
+    setLocalSheetsConfig(prev => ({ ...prev, ...patch }));
     setDirty(true);
     registerSave();
   };
@@ -233,21 +247,21 @@ export function GoogleSheetsConnection() {
                 {isSyncing ? 'Sync...' : 'Sync'}
               </Button>
             )}
-            <Switch 
-              checked={isConnected} 
+            <Switch
+              checked={isConnected}
               onCheckedChange={isConnected ? handleDisconnect : undefined}
               disabled={!isConnected}
             />
           </div>
         </div>
       </CardHeader>
-      
+
       {!isConnected && (
         <CardContent className="space-y-4">
           <div className="grid gap-4">
             <div className="flex items-center space-x-2">
-              <Switch 
-                id="direct-link-mode" 
+              <Switch
+                id="direct-link-mode"
                 checked={useDirectLink}
                 onCheckedChange={setUseDirectLink}
               />
@@ -261,7 +275,7 @@ export function GoogleSheetsConnection() {
                   <Input
                     id="sheetUrl"
                     placeholder="https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit#gid=0"
-                    value={sheetsConfig.sheetUrl}
+                    value={localSheetsConfig.sheetUrl}
                     onChange={(e) => onFieldChange({ sheetUrl: e.target.value })}
                   />
                   <p className="text-xs text-muted-foreground">
@@ -274,7 +288,7 @@ export function GoogleSheetsConnection() {
                   <Input
                     id="sheetName"
                     placeholder="Commandes"
-                    value={sheetsConfig.sheetName}
+                    value={localSheetsConfig.sheetName}
                     onChange={(e) => onFieldChange({ sheetName: e.target.value })}
                   />
                 </div>
@@ -299,7 +313,7 @@ export function GoogleSheetsConnection() {
                   <Input
                     id="spreadsheetId"
                     placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
-                    value={sheetsConfig.spreadsheetId}
+                    value={localSheetsConfig.spreadsheetId}
                     onChange={(e) => onFieldChange({ spreadsheetId: e.target.value })}
                   />
                   <p className="text-xs text-muted-foreground">
@@ -312,8 +326,8 @@ export function GoogleSheetsConnection() {
                   <Input
                     id="sheetName"
                     placeholder="Commandes"
-                    value={sheetsConfig.sheetName}
-                    onChange={(e) => setSheetsConfig(prev => ({ ...prev, sheetName: e.target.value }))}
+                    value={localSheetsConfig.sheetName}
+                    onChange={(e) => setLocalSheetsConfig(prev => ({ ...prev, sheetName: e.target.value }))}
                   />
                   <p className="text-xs text-muted-foreground">
                     Le nom de la feuille dans votre spreadsheet (par défaut: "Commandes")
@@ -326,7 +340,7 @@ export function GoogleSheetsConnection() {
                     id="apiKey"
                     type="password"
                     placeholder="Entrez votre clé API Google"
-                    value={sheetsConfig.apiKey}
+                    value={localSheetsConfig.apiKey}
                     onChange={(e) => onFieldChange({ apiKey: e.target.value })}
                   />
                 </div>
@@ -343,8 +357,8 @@ export function GoogleSheetsConnection() {
             </div>
           </div>
 
-          <Button 
-            onClick={handleConnect} 
+          <Button
+            onClick={handleConnect}
             disabled={isLoading}
             className="w-full"
           >
@@ -361,10 +375,10 @@ export function GoogleSheetsConnection() {
               <span className="font-medium">Google Sheets connecté avec succès</span>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
-              Spreadsheet: {sheetsConfig.spreadsheetId}
+              Spreadsheet: {localSheetsConfig.spreadsheetId}
             </p>
             <p className="text-sm text-muted-foreground">
-              Feuille: {sheetsConfig.sheetName}
+              Feuille: {localSheetsConfig.sheetName}
             </p>
             {lastSync && (
               <p className="text-sm text-muted-foreground">

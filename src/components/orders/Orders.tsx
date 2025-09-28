@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Search, Calendar, RefreshCw, Edit, Package, FileSpreadsheet, Settings, CheckCircle, Wifi, WifiOff, ExternalLink } from "lucide-react";
 import { useOrdersStock } from "@/hooks/useOrdersStock";
 import { DateFilter } from "@/components/ui/date-filter";
 import { useToast } from "@/hooks/use-toast";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { GoogleSheetViewer } from "./GoogleSheetViewer";
 import { parseSheetUrl } from "@/lib/sheetsUrl";
 import { useUserUIState } from "@/hooks/useUserUIState";
@@ -26,7 +26,7 @@ export type DateRange = {
 
 const statusColors = {
   "commande closée": "bg-blue-500 text-blue-50",
-  "en cours de livraison": "bg-indigo-500 text-indigo-50", 
+  "en cours de livraison": "bg-indigo-500 text-indigo-50",
   "livré": "bg-success text-success-foreground",
   "rejeté": "bg-destructive text-destructive-foreground",
   "injoignable": "bg-warning text-warning-foreground"
@@ -34,7 +34,7 @@ const statusColors = {
 
 const motifOptions = [
   "refus",
-  "pas intéressé", 
+  "pas intéressé",
   "adresse incorrecte",
   "téléphone invalide",
   "absent",
@@ -44,15 +44,15 @@ const motifOptions = [
 
 export function Orders() {
   const { orders, updateOrderStatus } = useOrdersStock();
-  const { 
-    config: sheetsConfig, 
+  const {
+    config: sheetsConfig,
     updateConfig: updateSheetsConfig,
-    updateOrderStatusInSheet, 
+    updateOrderStatusInSheet,
     syncOrdersWithSheet,
     fetchOrdersFromSheet,
     isLoading: isSheetsLoading
   } = useGoogleSheets();
-  
+
   const { state: uiState, saveOrdersFilters } = useUserUIState();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [search, setSearch] = useState("");
@@ -135,21 +135,21 @@ export function Orders() {
   }, [sheetsConfig.isConnected, orders, syncOrdersWithSheet]);
 
   const filteredOrders = orders.filter(order => {
-    const matchesSearch = 
+    const matchesSearch =
       order.id.toLowerCase().includes(search.toLowerCase()) ||
       order.produit.toLowerCase().includes(search.toLowerCase()) ||
       order.client.toLowerCase().includes(search.toLowerCase());
-    
+
     const matchesStatus = statusFilter === "all" || order.statut === statusFilter;
     const matchesCountry = countryFilter === "all" || order.pays === countryFilter;
     const matchesUserCountry = order.pays === userCountry;
-    
+
     const orderDate = parseISO(order.date);
-    const matchesDate = isWithinInterval(orderDate, { 
-      start: dateRange.from, 
-      end: dateRange.to 
+    const matchesDate = isWithinInterval(orderDate, {
+      start: dateRange.from,
+      end: dateRange.to
     });
-    
+
     return matchesSearch && matchesStatus && matchesCountry && matchesUserCountry && matchesDate;
   });
 
@@ -157,7 +157,7 @@ export function Orders() {
     setIsSyncing(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
       if (sheetsConfig.isConnected) {
         await syncOrdersWithSheet(orders);
         setLastSync(new Date());
@@ -184,7 +184,7 @@ export function Orders() {
 
   const handleOrderStatusUpdate = async (orderId: string, newStatus: string) => {
     updateOrderStatus(orderId, newStatus);
-    
+
     if (sheetsConfig.isConnected) {
       await updateOrderStatusInSheet(orderId, newStatus);
       toast({
@@ -240,8 +240,8 @@ export function Orders() {
           <AlertCircle className="h-4 w-4" />
           <AlertDescription className="flex items-center justify-between w-full">
             <span>Google Sheets Easy Sell non connecté - Synchronisation manuelle uniquement</span>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               size="sm"
               onClick={() => setShowQuickSetup(true)}
             >
@@ -295,7 +295,7 @@ export function Orders() {
                 Collez le lien complet de votre Google Sheet Easy Sell
               </p>
             </div>
-            
+
             <div className="bg-muted p-3 rounded-lg">
               <h4 className="font-medium text-sm mb-2">Instructions rapides :</h4>
               <ol className="text-xs space-y-1 list-decimal list-inside">
@@ -334,9 +334,9 @@ export function Orders() {
               Google Sheet Live
             </TabsTrigger>
           </TabsList>
-          
-          <Button 
-            onClick={syncWithShopify} 
+
+          <Button
+            onClick={syncWithShopify}
             disabled={isSyncing}
             variant="outline"
           >
@@ -386,7 +386,7 @@ export function Orders() {
                     className="pl-8"
                   />
                 </div>
-                
+
                 <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); onFiltersChange({ status: v }); }}>
                   <SelectTrigger className="w-full sm:w-[180px]">
                     <SelectValue placeholder="Statut" />
@@ -437,12 +437,12 @@ export function Orders() {
                          <td className="py-3 px-4 font-mono text-sm">{order.id}</td>
                          <td className="py-3 px-4">{order.produit}</td>
                          <td className="py-3 px-4">{order.client}</td>
-                         
+
                          {/* Delivery Actions */}
                          <td className="py-3 px-4">
                            <div className="flex flex-col gap-1">
                               <div className="flex items-center space-x-2">
-                                 <Checkbox 
+                                 <Checkbox
                                    id={`commande-close-${order.id}`}
                                    checked={order.statut === "commande closée"}
                                    onCheckedChange={() => handleOrderStatusUpdate(order.id, "commande closée")}
@@ -452,9 +452,9 @@ export function Orders() {
                                   Commande Closée
                                 </label>
                               </div>
-                              
+
                               <div className="flex items-center space-x-2">
-                                 <Checkbox 
+                                 <Checkbox
                                    id={`en-cours-${order.id}`}
                                    checked={order.statut === "en cours de livraison"}
                                    onCheckedChange={() => handleOrderStatusUpdate(order.id, "en cours de livraison")}
@@ -464,9 +464,9 @@ export function Orders() {
                                   En cours de livraison
                                 </label>
                               </div>
-                              
+
                               <div className="flex items-center space-x-2">
-                                 <Checkbox 
+                                 <Checkbox
                                    id={`livre-${order.id}`}
                                    checked={order.statut === "livré"}
                                    onCheckedChange={() => handleOrderStatusUpdate(order.id, "livré")}
@@ -476,9 +476,9 @@ export function Orders() {
                                   Livré
                                 </label>
                               </div>
-                              
+
                               <div className="flex items-center space-x-2">
-                                 <Checkbox 
+                                 <Checkbox
                                    id={`rejete-${order.id}`}
                                    checked={order.statut === "rejeté"}
                                    onCheckedChange={() => handleOrderStatusUpdate(order.id, "rejeté")}
@@ -488,9 +488,9 @@ export function Orders() {
                                   Rejeté
                                 </label>
                               </div>
-                              
+
                               <div className="flex items-center space-x-2">
-                                 <Checkbox 
+                                 <Checkbox
                                    id={`injoignable-${order.id}`}
                                    checked={order.statut === "injoignable"}
                                    onCheckedChange={() => handleOrderStatusUpdate(order.id, "injoignable")}
@@ -502,11 +502,11 @@ export function Orders() {
                               </div>
                            </div>
                          </td>
-                         
+
                          <td className="py-3 px-4">
                            <div className="flex flex-col gap-1">
-                             <Badge 
-                               variant="secondary" 
+                             <Badge
+                               variant="secondary"
                                className={statusColors[order.statut as keyof typeof statusColors]}
                              >
                                {order.statut}
@@ -518,15 +518,15 @@ export function Orders() {
                              )}
                            </div>
                          </td>
-                         
+
                          <td className="py-3 px-4 text-center">
                            {order.fraisLivraison.toLocaleString()} F
                          </td>
-                         
+
                          <td className="py-3 px-4 text-right font-medium">
                            {order.montant.toLocaleString()} F
                          </td>
-                         
+
                          <td className="py-3 px-4 text-center">
                            <Dialog>
                              <DialogTrigger asChild>
@@ -541,14 +541,14 @@ export function Orders() {
                                <div className="space-y-4">
                                  <div>
                                    <label className="text-sm font-medium">Frais de livraison (FCFA)</label>
-                                   <Input 
+                                   <Input
                                      type="number"
                                      value={fraisLivraison}
                                      onChange={(e) => setFraisLivraison(e.target.value)}
                                      placeholder={order.fraisLivraison.toString()}
                                    />
                                  </div>
-                                 
+
                                   {(order.statut === "rejeté" || order.statut === "injoignable") && (
                                    <div>
                                      <label className="text-sm font-medium">Motif</label>
@@ -566,7 +566,7 @@ export function Orders() {
                                      </Select>
                                    </div>
                                  )}
-                                 
+
                                  <Button className="w-full">
                                    Sauvegarder les modifications
                                  </Button>
@@ -590,7 +590,7 @@ export function Orders() {
         </TabsContent>
 
         <TabsContent value="sheet" className="space-y-0">
-          <GoogleSheetViewer 
+          <GoogleSheetViewer
             sheetUrl={sheetsConfig.sheetUrl || ''}
             isConnected={sheetsConfig.isConnected}
             onRefresh={syncWithShopify}

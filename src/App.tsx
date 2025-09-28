@@ -5,18 +5,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/ui/app-sidebar";
+import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
+import { SaveBar } from '@/components/ui/SaveBar';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import FinancePage from "./pages/Finance";
 import OrdersPage from "./pages/Orders";
-import StockPage from "./pages/Stock";
 import ReportsPage from "./pages/Reports";
 import SettingsPage from "./pages/Settings";
 import LoginPage from "./pages/LoginPage";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import { UnsavedChangesProvider } from "@/contexts/UnsavedChangesContext";
-import { SaveBar } from "@/components/ui/SaveBar";
+import { UserPreferencesProvider } from '@/contexts/UserPreferencesContext';
+import StockPage from "./pages/Stock";
 import SignupPage from "./pages/SignupPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
@@ -38,7 +40,8 @@ const AppLayout = () => {
           {user && (
             <div className="flex items-center gap-4">
               <span className="text-sm text-muted-foreground">{user.email}</span>
-              <button 
+              <ThemeToggle />
+              <button
                 onClick={() => signOut()}
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
@@ -86,27 +89,30 @@ const AppLayout = () => {
     </div>
   );
 };
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <UnsavedChangesProvider>
-        <BrowserRouter>
-          <AuthProvider>
-            <SidebarProvider>
-              <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/signup" element={<SignupPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
-                <Route path="/*" element={<AppLayout />} />
-              </Routes>
-              <SaveBar />
-            </SidebarProvider>
-          </AuthProvider>
-        </BrowserRouter>
-      </UnsavedChangesProvider>
+      <UserPreferencesProvider>
+        <UnsavedChangesProvider>
+          <BrowserRouter>
+            <AuthProvider>
+              <SidebarProvider>
+                <Routes>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/signup" element={<SignupPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/*" element={<AppLayout />} />
+                </Routes>
+                <SaveBar />
+              </SidebarProvider>
+            </AuthProvider>
+          </BrowserRouter>
+        </UnsavedChangesProvider>
+      </UserPreferencesProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );

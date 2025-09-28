@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useUserUIState } from "@/hooks/useUserUIState";
 import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
+import { CurrencyDisplay } from "@/components/ui/currency-display";
 
 export function Finance() {
   const { orders } = useOrdersStock();
@@ -51,12 +52,12 @@ export function Finance() {
 
   // Calculer les métriques financières
   const commandesLivrees = filteredOrders.filter(order => order.statut === 'livré');
-  
+
   const chiffreAffaireBrut = commandesLivrees.reduce((sum, order) => sum + order.montant, 0);
   const fraisLivraisonTotal = commandesLivrees.reduce((sum, order) => sum + order.fraisLivraison, 0);
   const coutProduitsTotal = commandesLivrees.reduce((sum, order) => sum + (order.coutProduit * order.quantite), 0);
   const soldeNet = chiffreAffaireBrut - fraisLivraisonTotal - coutProduitsTotal - fraisAds;
-  
+
   const margeNette = chiffreAffaireBrut > 0 ? ((soldeNet / chiffreAffaireBrut) * 100) : 0;
 
   // Données pour export
@@ -65,7 +66,7 @@ export function Finance() {
     Client: order.client,
     Produit: order.produit,
     Pays: order.pays,
-    Date: order.date,
+    Date: format(order.date, 'dd/MM/yyyy', { locale: fr }),
     Montant: order.montant,
     "Frais livraison": order.fraisLivraison,
     "Coût produit": order.coutProduit * order.quantite,
@@ -74,13 +75,13 @@ export function Finance() {
 
   const exportToCSV = () => {
     if (dataForExport.length === 0) return;
-    
+
     const headers = Object.keys(dataForExport[0]).join(',');
     const csvContent = [
       headers,
       ...dataForExport.map(row => Object.values(row).join(','))
     ].join('\n');
-    
+
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
@@ -126,7 +127,9 @@ export function Finance() {
                 <Calculator className="h-5 w-5 text-primary" />
                 <div>
                   <p className="text-sm text-muted-foreground">CA Brut</p>
-                  <p className="text-2xl font-bold">{chiffreAffaireBrut.toLocaleString()} F</p>
+                  <p className="text-2xl font-bold">
+                    <CurrencyDisplay amount={chiffreAffaireBrut} />
+                  </p>
                 </div>
               </div>
             </Card>
@@ -136,7 +139,9 @@ export function Finance() {
                 <TrendingDown className="h-5 w-5 text-destructive" />
                 <div>
                   <p className="text-sm text-muted-foreground">Frais Livraison</p>
-                  <p className="text-2xl font-bold text-destructive">-{fraisLivraisonTotal.toLocaleString()} F</p>
+                  <p className="text-2xl font-bold text-destructive">
+                    -<CurrencyDisplay amount={fraisLivraisonTotal} />
+                  </p>
                 </div>
               </div>
             </Card>
@@ -146,7 +151,9 @@ export function Finance() {
                 <TrendingDown className="h-5 w-5 text-warning" />
                 <div>
                   <p className="text-sm text-muted-foreground">Coût Produits</p>
-                  <p className="text-2xl font-bold text-warning">-{coutProduitsTotal.toLocaleString()} F</p>
+                  <p className="text-2xl font-bold text-warning">
+                    -<CurrencyDisplay amount={coutProduitsTotal} />
+                  </p>
                 </div>
               </div>
             </Card>
@@ -156,7 +163,9 @@ export function Finance() {
                 <Megaphone className="h-5 w-5 text-orange-500" />
                 <div>
                   <p className="text-sm text-muted-foreground">Frais Publicité</p>
-                  <p className="text-2xl font-bold text-orange-500">-{fraisAds.toLocaleString()} F</p>
+                  <p className="text-2xl font-bold text-orange-500">
+                    -<CurrencyDisplay amount={fraisAds} />
+                  </p>
                 </div>
               </div>
             </Card>
@@ -167,7 +176,7 @@ export function Finance() {
                 <div>
                   <p className="text-sm text-muted-foreground">Solde Net</p>
                   <p className={`text-2xl font-bold ${soldeNet >= 0 ? 'text-success' : 'text-destructive'}`}>
-                    {soldeNet.toLocaleString()} F
+                    <CurrencyDisplay amount={soldeNet} />
                   </p>
                   <Badge variant={margeNette >= 20 ? "default" : margeNette >= 10 ? "secondary" : "destructive"} className="text-xs">
                     {margeNette.toFixed(1)}% marge
@@ -195,17 +204,23 @@ export function Finance() {
                 {commandesLivrees.map(order => {
                   const coutTotal = order.coutProduit * order.quantite;
                   const benefice = order.montant - order.fraisLivraison - coutTotal;
-                  
+
                   return (
                     <tr key={order.id} className="border-b border-border hover:bg-muted/30 transition-colors">
                       <td className="py-3 px-4 font-medium">{order.id}</td>
                       <td className="py-3 px-4">{order.client}</td>
                       <td className="py-3 px-4">{order.produit}</td>
-                      <td className="py-3 px-4 text-center font-semibold">{order.montant.toLocaleString()} F</td>
-                      <td className="py-3 px-4 text-center text-destructive">-{order.fraisLivraison.toLocaleString()} F</td>
-                      <td className="py-3 px-4 text-center text-warning">-{coutTotal.toLocaleString()} F</td>
+                      <td className="py-3 px-4 text-center font-semibold">
+                        <CurrencyDisplay amount={order.montant} />
+                      </td>
+                      <td className="py-3 px-4 text-center text-destructive">
+                        -<CurrencyDisplay amount={order.fraisLivraison} />
+                      </td>
+                      <td className="py-3 px-4 text-center text-warning">
+                        -<CurrencyDisplay amount={coutTotal} />
+                      </td>
                       <td className={`py-3 px-4 text-center font-semibold ${benefice >= 0 ? 'text-success' : 'text-destructive'}`}>
-                        {benefice.toLocaleString()} F
+                        <CurrencyDisplay amount={benefice} />
                       </td>
                     </tr>
                   );

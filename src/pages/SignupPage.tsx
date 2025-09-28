@@ -3,20 +3,24 @@ import { useNavigate, Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
-import { Loader2 } from "lucide-react";
+import { Loader2, Eye, EyeOff } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { getCountriesList, getCurrencyForCountry } from "@/lib/currencies";
 
 export default function SignupPage() {
   const { signUp } = useAuth();
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
-  
+  const [showPassword, setShowPassword] = useState(false);
+  const [selectedCountry, setSelectedCountry] = useState("");
+
   const passwordSchema = z
     .string()
     .min(8, "Au moins 8 caractères")
@@ -29,6 +33,9 @@ export default function SignupPage() {
       email: z.string().email("Email invalide"),
       password: passwordSchema,
       confirm: z.string(),
+      phone: z.string().min(10, "Numéro de téléphone invalide").regex(/^[\+]?[0-9\s\-\(\)]{10,}$/, "Format de téléphone invalide"),
+      country: z.string().min(1, "Veuillez sélectionner un pays"),
+      currency: z.string().min(1, "Devise requise"),
     })
     .refine((data) => data.password === data.confirm, {
       message: "Les mots de passe ne correspondent pas",
@@ -43,8 +50,16 @@ export default function SignupPage() {
     formState: { errors },
     reset,
     watch,
+    setValue,
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
   const pwdValue = watch("password") ?? "";
+
+  // Mettre à jour automatiquement la devise quand le pays change
+  const handleCountryChange = (country: string) => {
+    setSelectedCountry(country);
+    const currencyInfo = getCurrencyForCountry(country as any);
+    setValue("currency", currencyInfo.currency);
+  };
 
   const onSubmit = async (values: FormValues) => {
     try {
@@ -101,6 +116,48 @@ export default function SignupPage() {
               <Label htmlFor="confirm">Confirmer le mot de passe</Label>
               <Input id="confirm" type="password" autoComplete="new-password" required {...register("confirm")} />
               {errors.confirm && <p className="text-sm font-medium text-destructive">{errors.confirm.message}</p>}
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="phone">Numéro de téléphone</Label>
+              <Input
+                id="phone"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+221 77 123 45 67"
+                required
+                {...register("phone")}
+              />
+              {errors.phone && <p className="text-sm font-medium text-destructive">{errors.phone.message}</p>}
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="country">Pays</Label>
+              <Select onValueChange={handleCountryChange} value={selectedCountry}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionnez votre pays" />
+                </SelectTrigger>
+                <SelectContent>
+                  {getCountriesList().map((country) => (
+                    <SelectItem key={country} value={country}>
+                      {country}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.country && <p className="text-sm font-medium text-destructive">{errors.country.message}</p>}
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="currency">Devise</Label>
+              <Input
+                id="currency"
+                type="text"
+                readOnly
+                placeholder="Sélectionnez d'abord un pays"
+                {...register("currency")}
+              />
+              {errors.currency && <p className="text-sm font-medium text-destructive">{errors.currency.message}</p>}
+              <p className="text-xs text-muted-foreground">
+                La devise sera automatiquement définie selon votre pays
+              </p>
             </div>
             <Button type="submit" disabled={isLoading}>
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
