@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { GoogleSheetViewer } from "./GoogleSheetViewer";
+import { parseSheetUrl } from "@/lib/sheetsUrl";
 import { useUserUIState } from "@/hooks/useUserUIState";
 import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
 
@@ -203,8 +204,15 @@ export function Orders() {
       return;
     }
 
-    const urlMatch = quickSheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-    if (!urlMatch) {
+    try {
+      const { sheetId } = parseSheetUrl(quickSheetUrl);
+      updateSheetsConfig({
+        spreadsheetId: sheetId,
+        sheetUrl: quickSheetUrl,
+        sheetName: "Commandes",
+        isConnected: true
+      });
+    } catch (e) {
       toast({
         title: "URL invalide",
         description: "L'URL du Google Sheet n'est pas valide",
@@ -212,13 +220,6 @@ export function Orders() {
       });
       return;
     }
-
-    updateSheetsConfig({
-      spreadsheetId: urlMatch[1],
-      sheetUrl: quickSheetUrl,
-      sheetName: "Commandes",
-      isConnected: true
-    });
 
     setShowQuickSetup(false);
     setQuickSheetUrl("");
