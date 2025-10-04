@@ -50,21 +50,16 @@ export function Orders() {
     updateOrderStatusInSheet,
     syncOrdersWithSheet,
     fetchOrdersFromSheet,
-    isLoading: isSheetsLoading
+    isLoading: isSheetsLoading,
   } = useGoogleSheets();
-
-  const { state: uiState, saveOrdersFilters } = useUserUIState();
+  const { state: uiState, saveOrdersFilters, saveSheetsConfig } = useUserUIState();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [countryFilter, setCountryFilter] = useState("all");
   const [userCountry] = useState("Sénégal");
-  const [dateRange, setDateRange] = useState<DateRange>({
-    from: new Date(),
-    to: new Date(),
-  });
+  const [dateRange, setDateRange] = useState<DateRange>({ from: new Date(), to: new Date() });
   const [pendingFilters, setPendingFilters] = useState<{ search: string; status: string; country: string; from: Date; to: Date } | null>(null);
-  const [editingOrder, setEditingOrder] = useState<string | null>(null);
   const [fraisLivraison, setFraisLivraison] = useState<string>("");
   const [selectedMotif, setSelectedMotif] = useState<string>("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -74,7 +69,52 @@ export function Orders() {
   const [quickSheetUrl, setQuickSheetUrl] = useState("");
   const { toast } = useToast();
 
-  // Initialize filters from persisted UI state
+  // Per-user Google Sheets config (editable in Vue Logiciel)
+  const [sheetsForm, setSheetsForm] = useState({
+    spreadsheetId: "",
+    sheetName: "Commandes",
+    apiKey: "",
+    sheetUrl: "",
+    isConnected: false,
+  });
+
+  // Initialize sheets form from user UI state or from current hook config
+  useEffect(() => {
+    const sc = uiState?.sheets_config as
+      | { spreadsheetId: string; sheetName: string; apiKey: string; sheetUrl: string; isConnected: boolean }
+      | null
+      | undefined;
+    if (sc) {
+      setSheetsForm({
+        spreadsheetId: sc.spreadsheetId || "",
+        sheetName: sc.sheetName || "Commandes",
+        apiKey: sc.apiKey || "",
+        sheetUrl: sc.sheetUrl || "",
+        isConnected: !!sc.isConnected,
+      });
+    } else if (sheetsConfig) {
+      setSheetsForm({
+        spreadsheetId: sheetsConfig.spreadsheetId || "",
+        sheetName: sheetsConfig.sheetName || "Commandes",
+        apiKey: sheetsConfig.apiKey || "",
+        sheetUrl: sheetsConfig.sheetUrl || "",
+        isConnected: !!sheetsConfig.isConnected,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uiState?.sheets_config, sheetsConfig.spreadsheetId, sheetsConfig.sheetName, sheetsConfig.apiKey, sheetsConfig.sheetUrl, sheetsConfig.isConnected]);
+
+  const handleSaveSheetsConfig = async () => {
+    try {
+      await saveSheetsConfig({ ...sheetsForm });
+      updateSheetsConfig({ ...sheetsForm });
+      toast({ title: "Paramètres enregistrés", description: "Config Google Sheets mise à jour" });
+    } catch (e: any) {
+      toast({ title: "Erreur", description: e?.message ?? "Impossible d'enregistrer la configuration", variant: "destructive" });
+    }
+  };
+
+  // Initialize orders filters from user UI state
   useEffect(() => {
     if (!uiState?.orders_filters) return;
     const f = uiState.orders_filters;
@@ -366,6 +406,48 @@ export function Orders() {
               </div>
             </CardHeader>
             <CardContent>
+              {/* Per-user Google Sheets config (visible in Vue Logiciel) */}
+              <div className="mb-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-medium">Connexion Google Sheets (Utilisateur)</h3>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="gs-connected"
+                      checked={sheetsForm.isConnected}
+                      onCheckedChange={(v) => setSheetsForm((f) => ({ ...f, isConnected: !!v }))}
+                    />
+                    <label htmlFor="gs-connected" className="text-sm">Activer</label>
+                  </div>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="text-sm font-medium">Sheet URL</label>
+                    <Input value={sheetsForm.sheetUrl} onChange={(e) => setSheetsForm(f => ({ ...f, sheetUrl: e.target.value }))} placeholder="https://docs.google.com/..." />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Spreadsheet ID</label>
+                    <Input value={sheetsForm.spreadsheetId} onChange={(e) => setSheetsForm(f => ({ ...f, spreadsheetId: e.target.value }))} placeholder="sheet id" />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Nom de la feuille</label>
+                    <Input value={sheetsForm.sheetName} onChange={(e) => setSheetsForm(f => ({ ...f, sheetName: e.target.value }))} placeholder="Commandes" />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">API Key</label>
+                    <Input value={sheetsForm.apiKey} onChange={(e) => setSheetsForm(f => ({ ...f, apiKey: e.target.value }))} placeholder="clé API" />
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button onClick={handleSaveSheetsConfig} className="w-full sm:w-auto">Enregistrer</Button>
+                  <Button
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                    onClick={() => { setSheetsForm(f => ({ ...f, isConnected: false })); handleSaveSheetsConfig(); }}
+                  >
+                    Déconnecter
+                  </Button>
+                </div>
+              </div>
               {/* Date Filter */}
               <div className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
@@ -414,6 +496,7 @@ export function Orders() {
                     ))}
                   </SelectContent>
                 </Select>
+
               </div>
 
               {/* Orders Table */}

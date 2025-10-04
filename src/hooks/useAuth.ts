@@ -74,8 +74,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const signUp = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) throw error;
+
+    // Create a profile row with a generated public_id for the new user
+    const newUser = data.user;
+    if (newUser) {
+      const publicId = generatePublicId();
+      // upsert to avoid duplicate errors if row exists
+      const { error: upsertErr } = await supabase
+        .from('profiles')
+        .upsert({ id: newUser.id, public_id: publicId }, { onConflict: 'id' });
+      if (upsertErr) {
+        // Don't throw to avoid blocking auth flow, but log for debugging
+        console.error('Error creating profile row:', upsertErr);
+      }
+    }
   };
 
   const signOut = async () => {
@@ -142,4 +156,16 @@ export function useAuth() {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+}
+
+function generatePublicId(): string {
+  // Generates a short, URL-safe id like USR-8F3K2X
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  const bytes = new Uint8Array(6);
+  (globalThis.crypto || window.crypto).getRandomValues(bytes);
+  for (let i = 0; i < bytes.length; i++) {
+    s += alphabet[bytes[i] % alphabet.length];
+  }
+  return `USR-${s}`;
 }

@@ -21,11 +21,20 @@ export type FinancePrefs = {
   fraisAds: number;
 };
 
+export type SheetsConfig = {
+  spreadsheetId: string;
+  sheetName: string;
+  apiKey: string;
+  sheetUrl: string;
+  isConnected: boolean;
+} | null;
+
 export type UserUIState = {
   user_id: string;
   orders_filters: OrdersFilters | null;
   stock_prefs: StockPrefs | null;
   finance_prefs: FinancePrefs | null;
+  sheets_config?: SheetsConfig; // optional for backward compatibility
   updated_at?: string;
 };
 
@@ -52,7 +61,7 @@ export function useUserUIState() {
     try {
       const { data, error } = await supabase
         .from("user_ui_state")
-        .select("user_id, orders_filters, stock_prefs, finance_prefs, updated_at")
+        .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
         .eq("user_id", user!.id)
         .maybeSingle();
       if (error) throw error;
@@ -62,11 +71,12 @@ export function useUserUIState() {
           orders_filters: defaultOrdersFilters(),
           stock_prefs: null,
           finance_prefs: null,
+          sheets_config: null,
         };
         const { data: inserted, error: insertError } = await supabase
           .from("user_ui_state")
           .upsert(payload, { onConflict: "user_id" })
-          .select("user_id, orders_filters, stock_prefs, finance_prefs, updated_at")
+          .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
           .single();
         if (insertError) throw insertError;
         setState(inserted as UserUIState);
@@ -91,7 +101,7 @@ export function useUserUIState() {
     const { data, error } = await supabase
       .from("user_ui_state")
       .upsert(payload, { onConflict: "user_id" })
-      .select("user_id, orders_filters, stock_prefs, finance_prefs, updated_at")
+      .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
       .single();
     if (error) throw error;
     setState(data as UserUIState);
@@ -108,7 +118,7 @@ export function useUserUIState() {
     const { data, error } = await supabase
       .from("user_ui_state")
       .upsert(payload, { onConflict: "user_id" })
-      .select("user_id, orders_filters, stock_prefs, finance_prefs, updated_at")
+      .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
       .single();
     if (error) throw error;
     setState(data as UserUIState);
@@ -125,7 +135,7 @@ export function useUserUIState() {
     const { data, error } = await supabase
       .from("user_ui_state")
       .upsert(payload, { onConflict: "user_id" })
-      .select("user_id, orders_filters, stock_prefs, finance_prefs, updated_at")
+      .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
       .single();
     if (error) throw error;
     setState(data as UserUIState);
@@ -133,5 +143,24 @@ export function useUserUIState() {
 
   useEffect(() => { fetchState(); }, [fetchState]);
 
-  return { state, loading, error, fetchState, saveOrdersFilters, saveStockPrefs, saveFinancePrefs };
+  // Save per-user Google Sheets config
+  const saveSheetsConfig = useCallback(async (sheets: NonNullable<SheetsConfig>) => {
+    if (!canQuery) return;
+    const payload: UserUIState = {
+      user_id: user!.id,
+      orders_filters: state?.orders_filters ?? null,
+      stock_prefs: state?.stock_prefs ?? null,
+      finance_prefs: state?.finance_prefs ?? null,
+      sheets_config: sheets,
+    };
+    const { data, error } = await supabase
+      .from("user_ui_state")
+      .upsert(payload, { onConflict: "user_id" })
+      .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
+      .single();
+    if (error) throw error;
+    setState(data as UserUIState);
+  }, [canQuery, state?.orders_filters, state?.stock_prefs, state?.finance_prefs, user?.id]);
+
+  return { state, loading, error, fetchState, saveOrdersFilters, saveStockPrefs, saveFinancePrefs, saveSheetsConfig };
 }

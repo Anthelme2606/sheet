@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dashboard } from "@/components/dashboard/Dashboard";
-import { Orders } from "@/components/orders/Orders";  
+import { Orders } from "@/components/orders/Orders";
 import { Stock } from "@/components/stock/Stock";
 import { BarChart3, Package, ShoppingCart, TrendingUp } from "lucide-react";
 import { useUserPrefs } from "@/hooks/useUserPrefs";
 import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 const Index = () => {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -13,7 +14,6 @@ const Index = () => {
   const { getActiveTab, setActiveTab: setActiveTabServer, prefs, loading, error, fetchPrefs } = useUserPrefs();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
 
-  // Initialize from server preferences when loaded
   useEffect(() => {
     const initial = getActiveTab();
     if (initial && initial !== activeTab) {
@@ -22,7 +22,6 @@ const Index = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefs, loading]);
 
-  // Register save handler for pending changes
   useEffect(() => {
     if (pendingTab) {
       registerSaveHandler(async () => {
@@ -37,7 +36,6 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="border-b border-border bg-card">
         <div className="container mx-auto px-6 py-4">
           <div className="flex items-center gap-3">
@@ -54,7 +52,6 @@ const Index = () => {
         </div>
       </header>
 
-      {/* Navigation & Content */}
       <div className="container mx-auto px-6 py-6">
         {loading && (
           <div className="mb-4 text-sm text-muted-foreground">Chargement des préférences utilisateur…</div>
@@ -79,38 +76,31 @@ const Index = () => {
           }}
           className="space-y-6"
         >
-          <TabsList className="grid w-full grid-cols-3 bg-muted p-1">
-            <TabsTrigger 
-              value="dashboard"
-              className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            >
-              <BarChart3 className="h-4 w-4" />
-              Dashboard
-            </TabsTrigger>
-            <TabsTrigger 
-              value="orders"
-              className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            >
-              <ShoppingCart className="h-4 w-4" />
-              Commandes
-            </TabsTrigger>
-            <TabsTrigger 
-              value="stock"
-              className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            >
-              <Package className="h-4 w-4" />
-              Stock
-            </TabsTrigger>
-          </TabsList>
+          <ScrollArea className="w-full">
+            <div className="w-full overflow-x-auto">
+              <TabsList className="inline-flex min-w-max bg-muted p-1">
+                <TabsTrigger value="dashboard" className="h-11 px-4 md:h-10 md:px-3 flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                  <BarChart3 className="h-4 w-4" />
+                  <span className="truncate max-w-[60vw] md:max-w-none">Dashboard</span>
+                </TabsTrigger>
+                <TabsTrigger value="orders" className="h-11 px-4 md:h-10 md:px-3 flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                  <ShoppingCart className="h-4 w-4" />
+                  <span className="truncate max-w-[60vw] md:max-w-none">Commandes</span>
+                </TabsTrigger>
+                <TabsTrigger value="stock" className="h-11 px-4 md:h-10 md:px-3 flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                  <Package className="h-4 w-4" />
+                  <span className="truncate max-w-[60vw] md:max-w-none">Stock</span>
+                </TabsTrigger>
+              </TabsList>
+            </div>
+          </ScrollArea>
 
           <TabsContent value="dashboard" className="space-y-6">
             <Dashboard />
           </TabsContent>
-
           <TabsContent value="orders" className="space-y-6">
             <Orders />
           </TabsContent>
-
           <TabsContent value="stock" className="space-y-6">
             <Stock />
           </TabsContent>

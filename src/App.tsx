@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
@@ -22,35 +22,52 @@ import StockPage from "./pages/Stock";
 import SignupPage from "./pages/SignupPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+import ProfilePage from "./pages/ProfilePage";
+import { Button } from "@/components/ui/button";
+import { User as UserIcon } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const queryClient = new QueryClient();
 
 const AppLayout = () => {
   const { user, signOut } = useAuth();
-
+  const navigate = useNavigate();
   return (
     <div className="flex min-h-screen w-full">
       <AppSidebar />
       <main className="flex-1 overflow-auto">
-        <div className="flex items-center justify-between p-4 border-b">
-          <div className="flex items-center gap-2">
-            <SidebarTrigger />
-            <h1 className="font-semibold">Dashboard Cod-afrik </h1>
-          </div>
-          {user && (
-            <div className="flex items-center gap-4">
+        {/* Sticky topbar for better mobile ergonomics */}
+        <div className="sticky top-0 z-40 border-b bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/60 safe-px">
+          <div className="flex items-center justify-between h-14 px-3 md:px-6">
+            <div className="flex items-center gap-2">
+              <SidebarTrigger />
+              <h1 className="font-semibold">Dashboard Cod-afrik </h1>
+            </div>
+            {user && (
+            <div className="flex items-center gap-3 md:gap-4">
               <span className="text-sm text-muted-foreground">{user.email}</span>
               <ThemeToggle />
-              <button
-                onClick={() => signOut()}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Déconnexion
-              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label="Ouvrir le menu utilisateur">
+                    <UserIcon className="h-5 w-5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => navigate('/profile')}>Mon profil</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => signOut()}>Déconnexion</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-          )}
+            )}
+          </div>
         </div>
-        <div className="p-6">
+        <div className="container mx-auto px-3 md:px-6 py-6">
           <Routes>
             <Route path="/" element={
               <ProtectedRoute>
@@ -80,6 +97,11 @@ const AppLayout = () => {
             <Route path="/settings" element={
               <ProtectedRoute>
                 <SettingsPage />
+              </ProtectedRoute>
+            } />
+            <Route path="/profile" element={
+              <ProtectedRoute>
+                <ProfilePage />
               </ProtectedRoute>
             } />
             <Route path="*" element={<NotFound />} />
