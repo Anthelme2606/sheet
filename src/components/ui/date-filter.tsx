@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
+import { useState, useEffect } from "react";
+import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, startOfDay, endOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
 import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,14 +33,14 @@ const presetRanges = {
     label: "Aujourd'hui",
     getRange: () => {
       const today = new Date();
-      return { from: today, to: today };
+      return { from: startOfDay(today), to: endOfDay(today) };
     }
   },
   yesterday: {
     label: "Hier",
     getRange: () => {
       const yesterday = subDays(new Date(), 1);
-      return { from: yesterday, to: yesterday };
+      return { from: startOfDay(yesterday), to: endOfDay(yesterday) };
     }
   },
   thisWeek: {
@@ -96,10 +96,10 @@ export function DateFilter({ onDateChange, className }: DateFilterProps) {
   };
 
   // Initialiser avec le mois actuel
-  useState(() => {
+  useEffect(() => {
     const preset = presetRanges.thisMonth;
     onDateChange(preset.getRange());
-  });
+  }, [onDateChange]);
 
   return (
     <div className={cn("flex items-center gap-2", className)}>

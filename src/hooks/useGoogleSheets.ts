@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { Order } from './useOrdersStock';
+import { useUserUIState } from '@/hooks/useUserUIState';
 
 export interface GoogleSheetsOrder {
   date: string;
@@ -26,6 +27,7 @@ export interface GoogleSheetsConfig {
 }
 
 export function useGoogleSheets() {
+  const { state: uiState, saveSheetsConfig, getSheetsConfig } = useUserUIState();
   const [config, setConfig] = useState<GoogleSheetsConfig>({
     spreadsheetId: '',
     sheetName: 'Commandes',
@@ -40,18 +42,29 @@ export function useGoogleSheets() {
 
   const updateConfig = useCallback((newConfig: Partial<GoogleSheetsConfig>) => {
     setConfig(prev => {
-      const updated = { ...prev, ...newConfig };
+      const updated: GoogleSheetsConfig = { ...prev, ...newConfig } as GoogleSheetsConfig;
+
+      // Persist per-user when possible (fire-and-forget)
+      try {
+        saveSheetsConfig({
+          spreadsheetId: updated.spreadsheetId,
+          sheetName: updated.sheetName,
+          apiKey: updated.apiKey,
+          sheetUrl: updated.sheetUrl,
+          isConnected: !!updated.isConnected,
+        });
+      } catch {}
 
       // Si la connexion change, déclencher la synchronisation
       if (newConfig.isConnected && newConfig.isConnected !== prev.isConnected) {
         setTimeout(() => {
           syncWithOrders();
-        }, 1000); // Délai pour permettre à l'interface de se mettre à jour
+        }, 1000);
       }
 
       return updated;
     });
-  }, []);
+  }, [saveSheetsConfig]);
 
   const convertGoogleSheetsToOrder = useCallback((gsOrder: GoogleSheetsOrder): Order => {
     return {
@@ -93,13 +106,13 @@ export function useGoogleSheets() {
     setIsLoading(true);
     try {
       // Ici, nous ferions l'appel à l'API Google Sheets
-      // Pour l'instant, simulation
+      // Pour l'instant, simulation avec des données réalistes
       await new Promise(resolve => setTimeout(resolve, 2000));
 
-      // Simuler des données récupérées du sheet
+      // Simuler des données récupérées du sheet avec différentes dates
       const mockGoogleSheetsData: GoogleSheetsOrder[] = [
         {
-          date: new Date().toISOString().split('T')[0],
+          date: new Date().toISOString().split('T')[0], // Aujourd'hui
           numeroCommande: 'ES001',
           nomComplet: 'Moussa Ba',
           numero: '+221771234567',
@@ -111,11 +124,42 @@ export function useGoogleSheets() {
           prixTotal: 450000,
           details: 'Couleur: Noir',
           status: 'commande closée'
+        },
+        {
+          date: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0], // Hier
+          numeroCommande: 'ES002',
+          nomComplet: 'Aïcha Diallo',
+          numero: '+221776543210',
+          ville: 'Thiès',
+          note: 'Livraison urgente',
+          nomProduit: 'Samsung Galaxy S24',
+          prix: 380000,
+          quantite: 2,
+          prixTotal: 760000,
+          details: 'Couleur: Blanc',
+          status: 'livré'
+        },
+        {
+          date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // Il y a 2 jours
+          numeroCommande: 'ES003',
+          nomComplet: 'Amadou Sow',
+          numero: '+221789012345',
+          ville: 'Saint-Louis',
+          note: 'Commande standard',
+          nomProduit: 'AirPods Pro',
+          prix: 150000,
+          quantite: 1,
+          prixTotal: 150000,
+          details: '',
+          status: 'en cours de livraison'
         }
       ];
 
       const orders = mockGoogleSheetsData.map(convertGoogleSheetsToOrder);
       setLastSync(new Date());
+
+      console.log('Données récupérées depuis Google Sheets:', mockGoogleSheetsData);
+      console.log('Commandes converties:', orders);
 
       toast({
         title: "Synchronisation réussie",
@@ -227,6 +271,20 @@ export function useGoogleSheets() {
       }
     };
   }, [syncInterval]);
+
+  // Hydrate config from per-user state (and local cache) on mount/changes
+  useEffect(() => {
+    const sc = uiState?.sheets_config ?? getSheetsConfig();
+    if (sc) {
+      setConfig(prev => ({
+        spreadsheetId: sc.spreadsheetId || prev.spreadsheetId,
+        sheetName: sc.sheetName || prev.sheetName,
+        apiKey: sc.apiKey || prev.apiKey,
+        sheetUrl: sc.sheetUrl || prev.sheetUrl,
+        isConnected: !!sc.isConnected,
+      }));
+    }
+  }, [uiState?.sheets_config, getSheetsConfig]);
 
   return {
     config,

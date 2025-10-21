@@ -6,7 +6,6 @@ import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-route
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
-import { SaveBar } from '@/components/ui/SaveBar';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
@@ -129,7 +128,6 @@ const App = () => (
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="/*" element={<AppLayout />} />
                 </Routes>
-                <SaveBar />
               </SidebarProvider>
             </AuthProvider>
           </BrowserRouter>

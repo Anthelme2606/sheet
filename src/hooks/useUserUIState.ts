@@ -79,9 +79,15 @@ export function useUserUIState() {
           .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
           .single();
         if (insertError) throw insertError;
-        setState(inserted as UserUIState);
+        const ui = inserted as UserUIState;
+        setState(ui);
+        // cache local
+        try { localStorage.setItem(`sheets_config:${user!.id}`, JSON.stringify(ui.sheets_config ?? null)); } catch {}
       } else {
-        setState(data as UserUIState);
+        const ui = data as UserUIState;
+        setState(ui);
+        // cache local
+        try { localStorage.setItem(`sheets_config:${user!.id}`, JSON.stringify(ui.sheets_config ?? null)); } catch {}
       }
     } catch (e: any) {
       setError(e?.message ?? "Unknown error");
@@ -159,8 +165,39 @@ export function useUserUIState() {
       .select("user_id, orders_filters, stock_prefs, finance_prefs, sheets_config, updated_at")
       .single();
     if (error) throw error;
-    setState(data as UserUIState);
+    const ui = data as UserUIState;
+    setState(ui);
+    try { localStorage.setItem(`sheets_config:${user!.id}`, JSON.stringify(ui.sheets_config ?? null)); } catch {}
   }, [canQuery, state?.orders_filters, state?.stock_prefs, state?.finance_prefs, user?.id]);
 
-  return { state, loading, error, fetchState, saveOrdersFilters, saveStockPrefs, saveFinancePrefs, saveSheetsConfig };
+  // Hydratation locale au premier rendu (si DB pas encore prête)
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const raw = localStorage.getItem(`sheets_config:${user.id}`);
+      if (raw && state?.sheets_config == null) {
+        const parsed = JSON.parse(raw);
+        if (parsed) setState((prev) => ({ ...(prev ?? { user_id: user.id, orders_filters: null, stock_prefs: null, finance_prefs: null }), sheets_config: parsed }));
+      }
+    } catch {}
+  }, [user?.id]);
+
+  // Sync multi-onglets
+  useEffect(() => {
+    const handler = (e: StorageEvent) => {
+      if (!user?.id) return;
+      if (e.key === `sheets_config:${user.id}` && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          setState((prev) => ({ ...(prev ?? { user_id: user.id, orders_filters: null, stock_prefs: null, finance_prefs: null }), sheets_config: parsed }));
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }, [user?.id]);
+
+  const getSheetsConfig = () => state?.sheets_config ?? null;
+
+  return { state, loading, error, fetchState, saveOrdersFilters, saveStockPrefs, saveFinancePrefs, saveSheetsConfig, getSheetsConfig };
 }

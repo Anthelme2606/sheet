@@ -19,7 +19,7 @@ export default function SignupPage() {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [selectedCountry, setSelectedCountry] = useState("");
+  // Le pays est géré par react-hook-form (via setValue + watch)
 
   const passwordSchema = z
     .string()
@@ -30,6 +30,7 @@ export default function SignupPage() {
 
   const schema = z
     .object({
+      full_name: z.string().min(2, "Le nom complet doit contenir au moins 2 caractères"),
       email: z.string().email("Email invalide"),
       password: passwordSchema,
       confirm: z.string(),
@@ -56,17 +57,18 @@ export default function SignupPage() {
 
   // Mettre à jour automatiquement la devise quand le pays change
   const handleCountryChange = (country: string) => {
-    setSelectedCountry(country);
+    // Écrit la valeur dans le formulaire pour satisfaire la validation Zod
+    setValue("country", country, { shouldValidate: true, shouldDirty: true });
     const currencyInfo = getCurrencyForCountry(country as any);
-    setValue("currency", currencyInfo.currency);
+    setValue("currency", currencyInfo.currency, { shouldValidate: true, shouldDirty: true });
   };
 
   const onSubmit = async (values: FormValues) => {
     try {
       setIsLoading(true);
-      await signUp(values.email, values.password);
+      await signUp(values.email, values.password, values.full_name);
       toast.success("Compte créé. Vérifiez votre email pour confirmer votre inscription.");
-      reset({ email: values.email, password: "", confirm: "" });
+      reset({ full_name: "", email: values.email, password: "", confirm: "" });
       setTimeout(() => navigate("/login"), 1500);
     } catch (err) {
       console.error(err);
@@ -102,6 +104,11 @@ export default function SignupPage() {
           </Alert>
           <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4">
             <div className="grid gap-1">
+              <Label htmlFor="full_name">Nom complet</Label>
+              <Input id="full_name" type="text" autoComplete="name" required {...register("full_name")} />
+              {errors.full_name && <p className="text-sm font-medium text-destructive">{errors.full_name.message}</p>}
+            </div>
+            <div className="grid gap-1">
               <Label htmlFor="email">E-mail</Label>
               <Input id="email" type="email" autoComplete="email" required {...register("email")} />
               {errors.email && <p className="text-sm font-medium text-destructive">{errors.email.message}</p>}
@@ -131,7 +138,7 @@ export default function SignupPage() {
             </div>
             <div className="grid gap-1">
               <Label htmlFor="country">Pays</Label>
-              <Select onValueChange={handleCountryChange} value={selectedCountry}>
+              <Select onValueChange={handleCountryChange} value={watch("country") || ""}>
                 <SelectTrigger>
                   <SelectValue placeholder="Sélectionnez votre pays" />
                 </SelectTrigger>

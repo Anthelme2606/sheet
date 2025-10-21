@@ -10,11 +10,13 @@ import { useToast } from "@/hooks/use-toast";
 import { useIntegrationSettings } from "@/hooks/useIntegrationSettings";
 import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { useUserUIState } from "@/hooks/useUserUIState";
 
 export function GoogleSheetsConnection() {
   const { settings, loading, error, saveSettings, markLastSyncNow } = useIntegrationSettings();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const { syncWithOrders, config: sheetsConfig } = useGoogleSheets();
+  const { state: uiState, saveSheetsConfig } = useUserUIState();
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -30,19 +32,33 @@ export function GoogleSheetsConnection() {
 
   // Load persisted settings on mount or when settings change
   useEffect(() => {
-    if (!settings) return;
-    setIsConnected(!!settings.gs_connected);
-    setLastSync(settings.gs_last_sync ? new Date(settings.gs_last_sync) : null);
-    setLocalSheetsConfig(prev => ({
-      ...prev,
-      spreadsheetId: settings.gs_spreadsheet_id ?? "",
-      sheetName: settings.gs_sheet_name ?? "Commandes",
-      apiKey: settings.gs_api_key ?? "",
-      sheetUrl: settings.gs_sheet_url ?? "",
-    }));
-    // Decide UI mode based on available fields
-    setUseDirectLink(!!(settings.gs_sheet_url));
-  }, [settings]);
+    // Priorité: config utilisateur (par utilisateur), sinon settings globaux
+    const sc = uiState?.sheets_config;
+    if (sc) {
+      setIsConnected(!!sc.isConnected);
+      setLocalSheetsConfig(prev => ({
+        ...prev,
+        spreadsheetId: sc.spreadsheetId || "",
+        sheetName: sc.sheetName || "Commandes",
+        apiKey: sc.apiKey || "",
+        sheetUrl: sc.sheetUrl || "",
+      }));
+      setUseDirectLink(!!sc.sheetUrl);
+      return;
+    }
+    if (settings) {
+      setIsConnected(!!settings.gs_connected);
+      setLastSync(settings.gs_last_sync ? new Date(settings.gs_last_sync) : null);
+      setLocalSheetsConfig(prev => ({
+        ...prev,
+        spreadsheetId: settings.gs_spreadsheet_id ?? "",
+        sheetName: settings.gs_sheet_name ?? "Commandes",
+        apiKey: settings.gs_api_key ?? "",
+        sheetUrl: settings.gs_sheet_url ?? "",
+      }));
+      setUseDirectLink(!!(settings.gs_sheet_url));
+    }
+  }, [settings, uiState?.sheets_config]);
 
   // Register save handler when there are changes in the form
   const registerSave = useCallback(() => {
@@ -116,6 +132,14 @@ export function GoogleSheetsConnection() {
         gs_sheet_url: useDirectLink ? (localSheetsConfig.sheetUrl || null) : null,
         gs_last_sync: new Date().toISOString(),
       });
+      // persist per-user config as well
+      await saveSheetsConfig({
+        spreadsheetId: (useDirectLink ? (localSheetsConfig.spreadsheetId || extractedId || "") : localSheetsConfig.spreadsheetId),
+        sheetName: localSheetsConfig.sheetName,
+        apiKey: useDirectLink ? "" : localSheetsConfig.apiKey,
+        sheetUrl: useDirectLink ? localSheetsConfig.sheetUrl : "",
+        isConnected: true,
+      });
       setDirty(false);
       toast({
         title: "Connexion réussie",
@@ -158,6 +182,14 @@ export function GoogleSheetsConnection() {
       gs_api_key: null,
       gs_sheet_url: null,
       gs_last_sync: null,
+    });
+    // reset per-user config
+    saveSheetsConfig({
+      spreadsheetId: "",
+      sheetName: "Commandes",
+      apiKey: "",
+      sheetUrl: "",
+      isConnected: false,
     });
     toast({
       title: "Déconnexion",
@@ -327,7 +359,7 @@ export function GoogleSheetsConnection() {
                     id="sheetName"
                     placeholder="Commandes"
                     value={localSheetsConfig.sheetName}
-                    onChange={(e) => setLocalSheetsConfig(prev => ({ ...prev, sheetName: e.target.value }))}
+                    onChange={(e) => onFieldChange({ sheetName: e.target.value })}
                   />
                   <p className="text-xs text-muted-foreground">
                     Le nom de la feuille dans votre spreadsheet (par défaut: "Commandes")

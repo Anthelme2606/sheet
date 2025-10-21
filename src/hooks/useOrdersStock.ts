@@ -1,5 +1,9 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import { getCurrencyForCountry } from '@/lib/currencies';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
+import { useGoogleSheets } from '@/hooks/useGoogleSheets';
 
 export interface Order {
   id: string;
@@ -174,78 +178,273 @@ const initialStock: StockItem[] = [
 ];
 
 export function useOrdersStock() {
+  const { fetchOrdersFromSheet } = useGoogleSheets();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [stock, setStock] = useState<StockItem[]>(initialStock);
+  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useAuth();
 
+  // Function to save orders data to database
+  const saveOrdersToDB = async (ordersData: Order[]) => {
+    if (!user?.id) return;
+
+    try {
+      const ordersForDB = ordersData.map(item => ({
+        user_id: user.id,
+        id: item.id,
+        product_name: item.produit,
+        client_name: item.client,
+        country: item.pays,
+        status: item.statut,
+        amount: item.montant,
+        date: item.date,
+        quantity: item.quantite,
+        delivery_cost: item.fraisLivraison,
+        rejection_reason: item.motifRejet,
+        product_cost: item.coutProduit,
+        updated_at: new Date().toISOString()
+      }));
+
+      const { error } = await supabase
+        .from('orders')
+        .upsert(ordersForDB, { onConflict: 'user_id,id' });
+
+      if (error) {
+        // If table doesn't exist, log and continue (don't throw error)
+        if (error.code === '42P01') { // Table doesn't exist error
+          console.log('Orders table does not exist, cannot save orders data');
+          return;
+        }
+        console.error('Error saving orders to database:', error);
+        throw error;
+      }
+    } catch (error) {
+      console.error('Failed to save orders to database:', error);
+      throw error;
+    }
+  };
+
+  // Load orders data from database on mount
+  useEffect(() => {
+    const loadOrdersFromDB = async () => {
+      if (!user?.id) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('orders')
+          .select('*'); // Supprime le filtre `user_id`
+
+        if (error) {
+          console.error('Error loading orders:', error);
+          // If table doesn't exist, fall back to initial orders
+          if (error.code === '42P01') { // Table doesn't exist error
+            console.log('Orders table does not exist, using initial orders data');
+            setOrders(initialOrders);
+            return;
+          }
+          // Fall back to initial orders if database query fails
+          setOrders(initialOrders);
+        } else if (data && data.length > 0) {
+          // Convert database format to Order format
+          const ordersFromDB: Order[] = data.map(item => ({
+            id: item.id,
+            produit: item.product_name,
+            client: item.client_name,
+            pays: item.country,
+            statut: item.status as Order['statut'],
+            montant: item.amount,
+            date: item.date,
+            quantite: item.quantity,
+            fraisLivraison: item.delivery_cost,
+            motifRejet: item.rejection_reason,
+            coutProduit: item.product_cost,
+          }));
+          setOrders(ordersFromDB);
+        } else {
+          // No orders data in database, use initial orders and save them
+          setOrders(initialOrders);
+          await saveOrdersToDB(initialOrders);
+        }
+      } catch (error) {
+        console.error('Error loading orders from database:', error);
+        setOrders(initialOrders);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadOrdersFromDB();
+  }, [user?.id]);
+
+  // Load stock data from database on mount
+  useEffect(() => {
+    const loadStockFromDB = async () => {
+      if (!user?.id) {
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('stock')
+          .select('*')
+          .eq('user_id', user.id);
+
+        if (error) {
+          console.error('Error loading stock:', error);
+          // If table doesn't exist, fall back to initial stock
+          if (error.code === '42P01') { // Table doesn't exist error
+            console.log('Stock table does not exist, using initial stock data');
+            setStock(initialStock);
+            return;
+          }
+          // Fall back to initial stock if database query fails
+          setStock(initialStock);
+        } else if (data && data.length > 0) {
+          // Convert database format to StockItem format
+          const stockFromDB: StockItem[] = data.map(item => ({
+            id: item.product_id,
+            produit: item.product_name,
+            maroc: item.maroc || 0,
+            senegal: item.senegal || 0,
+            coteivoire: item.coteivoire || 0,
+            tunisie: item.tunisie || 0,
+            cameroun: item.cameroun || 0,
+            total: (item.maroc || 0) + (item.senegal || 0) + (item.coteivoire || 0) + (item.tunisie || 0) + (item.cameroun || 0)
+          }));
+          setStock(stockFromDB);
+        } else {
+          // No stock data in database, use initial stock and save it
+          setStock(initialStock);
+          await saveStockToDB(initialStock);
+        }
+      } catch (error) {
+        console.error('Error loading stock from database:', error);
+        setStock(initialStock);
+      }
+    };
+
+    loadStockFromDB();
+  }, [user?.id]);
+
+  // Function to save stock data to database
+  const saveStockToDB = async (stockData: StockItem[]) => {
+    if (!user?.id) return;
+
+    try {
+      const stockForDB = stockData.map(item => ({
+        user_id: user.id,
+        product_id: item.id,
+        product_name: item.produit,
+        maroc: item.maroc,
+        senegal: item.senegal,
+        coteivoire: item.coteivoire,
+        tunisie: item.tunisie,
+        cameroun: item.cameroun,
+        updated_at: new Date().toISOString()
+      }));
+
+      const { error } = await supabase
+        .from('stock')
+        .upsert(stockForDB, { onConflict: 'user_id,product_id' });
+
+      if (error) {
+        // If table doesn't exist, log and continue (don't throw error)
+        if (error.code === '42P01') { // Table doesn't exist error
+          console.log('Stock table does not exist, cannot save stock data');
+          return;
+        }
+        console.error('Error saving stock to database:', error);
+        throw error;
+      }
+    } catch (error) {
+      console.error('Failed to save stock to database:', error);
+      throw error;
+    }
+  }
+
+  // Function to get country key from country name
   const getCountryKey = (country: string): keyof Omit<StockItem, 'id' | 'produit' | 'total'> => {
-    const countryMap: Record<string, keyof Omit<StockItem, 'id' | 'produit' | 'total'>> = {
+    const direct = {
       'Maroc': 'maroc',
       'Sénégal': 'senegal',
       'Côte d\'Ivoire': 'coteivoire',
       'Tunisie': 'tunisie',
-      'Cameroun': 'cameroun'
+      'Cameroun': 'cameroun',
     };
-    return countryMap[country] || 'maroc';
+    if (direct[country]) return direct[country];
+
+    // Map by currency region for other African countries
+    try {
+      const info = getCurrencyForCountry(country as any);
+      switch (info?.currency) {
+        case 'XOF':
+          return 'senegal';
+        case 'XAF':
+          return 'cameroun';
+        case 'MAD':
+          return 'maroc';
+        case 'TND':
+          return 'tunisie';
+        default:
+          return 'maroc';
+      }
+    } catch {
+      return 'maroc';
+    }
   };
 
-  const updateOrderStatus = useCallback((orderId: string, newStatus: string) => {
-    setOrders(currentOrders => {
-      const updatedOrders = currentOrders.map(order => {
+  const updateOrderStatus = (orderId: string, newStatus: string) => {
+    setOrders((currentOrders) => {
+      const updatedOrders = currentOrders.map((order) => {
         if (order.id === orderId) {
           const updatedOrder = { ...order, statut: newStatus as Order['statut'] };
-          
+
           // Si la commande passe à "livré", décrémenter le stock
           if (newStatus === "livré" && order.statut !== "livré") {
-            setStock(currentStock => {
-              return currentStock.map(stockItem => {
+            setStock((currentStock) => {
+              return currentStock.map((stockItem) => {
                 if (stockItem.produit === order.produit) {
                   const countryKey = getCountryKey(order.pays);
                   const newCountryStock = Math.max(0, stockItem[countryKey] - order.quantite);
                   const newStockItem = {
                     ...stockItem,
-                    [countryKey]: newCountryStock
-                  };
+                    [countryKey]: newCountryStock,
+                  } as StockItem;
                   const newTotal = newStockItem.maroc + newStockItem.senegal + newStockItem.coteivoire + newStockItem.tunisie + newStockItem.cameroun;
-                  
-                  return {
-                    ...newStockItem,
-                    total: newTotal
-                  };
+                  return { ...newStockItem, total: newTotal };
                 }
                 return stockItem;
               });
             });
           }
-          
+
           // Si la commande était "livré" et passe à autre chose, réincrémenter le stock
           if (order.statut === "livré" && newStatus !== "livré") {
-            setStock(currentStock => {
-              return currentStock.map(stockItem => {
+            setStock((currentStock) => {
+              return currentStock.map((stockItem) => {
                 if (stockItem.produit === order.produit) {
                   const countryKey = getCountryKey(order.pays);
                   const newCountryStock = stockItem[countryKey] + order.quantite;
                   const newStockItem = {
                     ...stockItem,
-                    [countryKey]: newCountryStock
-                  };
+                    [countryKey]: newCountryStock,
+                  } as StockItem;
                   const newTotal = newStockItem.maroc + newStockItem.senegal + newStockItem.coteivoire + newStockItem.tunisie + newStockItem.cameroun;
-                  
-                  return {
-                    ...newStockItem,
-                    total: newTotal
-                  };
+                  return { ...newStockItem, total: newTotal };
                 }
                 return stockItem;
               });
             });
           }
-          
+
           return updatedOrder;
         }
         return order;
       });
-      
       return updatedOrders;
     });
 
@@ -253,43 +452,42 @@ export function useOrdersStock() {
       title: "Statut mis à jour",
       description: `Commande ${orderId} marquée comme ${newStatus}${newStatus === 'livré' ? ' - Stock automatiquement ajusté' : ''}`,
     });
-  }, [toast]);
+  };
 
-  const updateStock = useCallback((productId: string, country: string, quantity: number, operation: 'add' | 'remove') => {
-    setStock(currentStock => {
-      return currentStock.map(item => {
-        if (item.id === productId) {
-          const countryKey = getCountryKey(country);
-          const currentValue = item[countryKey];
-          const newValue = operation === 'add' 
-            ? currentValue + quantity 
-            : Math.max(0, currentValue - quantity);
-          
-          const newStockItem = {
-            ...item,
-            [countryKey]: newValue
-          };
-          const newTotal = newStockItem.maroc + newStockItem.senegal + newStockItem.coteivoire + newStockItem.tunisie + newStockItem.cameroun;
+  // Synchronisation des données avec Google Sheets
+  useEffect(() => {
+    const syncData = async () => {
+      try {
+        const fetchedOrders = await fetchOrdersFromSheet();
+        setOrders(fetchedOrders);
 
-          return {
-            ...newStockItem,
-            total: newTotal
-          };
-        }
-        return item;
-      });
-    });
+        const stockData = fetchedOrders.reduce((acc, order) => {
+          const existingProduct = acc.find(item => item.nomProduit === order.nomProduit);
+          if (existingProduct) {
+            existingProduct.quantite += order.quantite;
+          } else {
+            acc.push({
+              nomProduit: order.nomProduit,
+              quantite: order.quantite,
+              prixTotal: order.prixTotal,
+            });
+          }
+          return acc;
+        }, []);
 
-    toast({
-      title: "Stock mis à jour",
-      description: `${quantity} unités ${operation === 'add' ? 'ajoutées au' : 'retirées du'} stock`,
-    });
-  }, [toast]);
+        setStock(stockData);
+      } catch (error) {
+        console.error('Erreur lors de la synchronisation des données avec Google Sheets:', error);
+      }
+    };
+
+    syncData();
+  }, [fetchOrdersFromSheet]);
 
   return {
     orders,
     stock,
+    loading,
     updateOrderStatus,
-    updateStock
   };
 }

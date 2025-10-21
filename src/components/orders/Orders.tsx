@@ -10,11 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Search, Calendar, RefreshCw, Edit, Package, FileSpreadsheet, Settings, CheckCircle, Wifi, WifiOff, ExternalLink } from "lucide-react";
-import { useOrdersStock } from "@/hooks/useOrdersStock";
+import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { DateFilter } from "@/components/ui/date-filter";
 import { useToast } from "@/hooks/use-toast";
-import { useGoogleSheets } from "@/hooks/useGoogleSheets";
-import { GoogleSheetViewer } from "./GoogleSheetViewer";
 import { parseSheetUrl } from "@/lib/sheetsUrl";
 import { useUserUIState } from "@/hooks/useUserUIState";
 import { useUnsavedChanges } from "@/contexts/UnsavedChangesContext";
@@ -43,15 +41,7 @@ const motifOptions = [
 ];
 
 export function Orders() {
-  const { orders, updateOrderStatus } = useOrdersStock();
-  const {
-    config: sheetsConfig,
-    updateConfig: updateSheetsConfig,
-    updateOrderStatusInSheet,
-    syncOrdersWithSheet,
-    fetchOrdersFromSheet,
-    isLoading: isSheetsLoading,
-  } = useGoogleSheets();
+  const { fetchOrdersFromSheet, updateOrderStatusInSheet, syncOrdersWithSheet, isLoading: isSheetsLoading } = useGoogleSheets();
   const { state: uiState, saveOrdersFilters, saveSheetsConfig } = useUserUIState();
   const { setDirty, registerSaveHandler } = useUnsavedChanges();
   const [search, setSearch] = useState("");
@@ -504,159 +494,33 @@ export function Orders() {
                 <table className="w-full">
                    <thead>
                      <tr className="border-b border-border">
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Date</th>
                        <th className="text-left py-3 px-4 font-medium text-muted-foreground">ID</th>
-                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Produit</th>
-                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Client</th>
-                       <th className="text-center py-3 px-4 font-medium text-muted-foreground">Actions Livraison</th>
-                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Statut</th>
-                       <th className="text-center py-3 px-4 font-medium text-muted-foreground">Frais Liv.</th>
-                       <th className="text-right py-3 px-4 font-medium text-muted-foreground">Montant (FCFA)</th>
-                       <th className="text-center py-3 px-4 font-medium text-muted-foreground">Actions</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Nom complet</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Téléphone</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Lieu de livraison</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Pays</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Nom du produit</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Prix du produit</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Quantité</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Prix total</th>
+                       <th className="text-left py-3 px-4 font-medium text-muted-foreground">Frais de livraison</th>
                      </tr>
                    </thead>
                    <tbody>
-                     {filteredOrders.map(order => (
-                       <tr key={order.id} className="border-b border-border hover:bg-muted/30 transition-colors">
-                         <td className="py-3 px-4 font-mono text-sm">{order.id}</td>
-                         <td className="py-3 px-4">{order.produit}</td>
-                         <td className="py-3 px-4">{order.client}</td>
-
-                         {/* Delivery Actions */}
-                         <td className="py-3 px-4">
-                           <div className="flex flex-col gap-1">
-                              <div className="flex items-center space-x-2">
-                                 <Checkbox
-                                   id={`commande-close-${order.id}`}
-                                   checked={order.statut === "commande closée"}
-                                   onCheckedChange={() => handleOrderStatusUpdate(order.id, "commande closée")}
-                                   className="h-4 w-4"
-                                 />
-                                <label htmlFor={`commande-close-${order.id}`} className="text-xs text-blue-600 cursor-pointer">
-                                  Commande Closée
-                                </label>
-                              </div>
-
-                              <div className="flex items-center space-x-2">
-                                 <Checkbox
-                                   id={`en-cours-${order.id}`}
-                                   checked={order.statut === "en cours de livraison"}
-                                   onCheckedChange={() => handleOrderStatusUpdate(order.id, "en cours de livraison")}
-                                   className="h-4 w-4"
-                                 />
-                                <label htmlFor={`en-cours-${order.id}`} className="text-xs text-indigo-600 cursor-pointer">
-                                  En cours de livraison
-                                </label>
-                              </div>
-
-                              <div className="flex items-center space-x-2">
-                                 <Checkbox
-                                   id={`livre-${order.id}`}
-                                   checked={order.statut === "livré"}
-                                   onCheckedChange={() => handleOrderStatusUpdate(order.id, "livré")}
-                                   className="h-4 w-4"
-                                 />
-                                <label htmlFor={`livre-${order.id}`} className="text-xs text-success cursor-pointer">
-                                  Livré
-                                </label>
-                              </div>
-
-                              <div className="flex items-center space-x-2">
-                                 <Checkbox
-                                   id={`rejete-${order.id}`}
-                                   checked={order.statut === "rejeté"}
-                                   onCheckedChange={() => handleOrderStatusUpdate(order.id, "rejeté")}
-                                   className="h-4 w-4"
-                                 />
-                                <label htmlFor={`rejete-${order.id}`} className="text-xs text-destructive cursor-pointer">
-                                  Rejeté
-                                </label>
-                              </div>
-
-                              <div className="flex items-center space-x-2">
-                                 <Checkbox
-                                   id={`injoignable-${order.id}`}
-                                   checked={order.statut === "injoignable"}
-                                   onCheckedChange={() => handleOrderStatusUpdate(order.id, "injoignable")}
-                                   className="h-4 w-4"
-                                 />
-                                <label htmlFor={`injoignable-${order.id}`} className="text-xs text-warning cursor-pointer">
-                                  Injoignable
-                                </label>
-                              </div>
-                           </div>
-                         </td>
-
-                         <td className="py-3 px-4">
-                           <div className="flex flex-col gap-1">
-                             <Badge
-                               variant="secondary"
-                               className={statusColors[order.statut as keyof typeof statusColors]}
-                             >
-                               {order.statut}
-                             </Badge>
-                             {order.motifRejet && (
-                               <span className="text-xs text-muted-foreground">
-                                 {order.motifRejet}
-                               </span>
-                             )}
-                           </div>
-                         </td>
-
-                         <td className="py-3 px-4 text-center">
-                           {order.fraisLivraison.toLocaleString()} F
-                         </td>
-
-                         <td className="py-3 px-4 text-right font-medium">
-                           {order.montant.toLocaleString()} F
-                         </td>
-
-                         <td className="py-3 px-4 text-center">
-                           <Dialog>
-                             <DialogTrigger asChild>
-                               <Button variant="outline" size="sm">
-                                 <Edit className="h-4 w-4" />
-                               </Button>
-                             </DialogTrigger>
-                             <DialogContent className="pointer-events-auto">
-                               <DialogHeader>
-                                 <DialogTitle>Modifier la commande {order.id}</DialogTitle>
-                               </DialogHeader>
-                               <div className="space-y-4">
-                                 <div>
-                                   <label className="text-sm font-medium">Frais de livraison (FCFA)</label>
-                                   <Input
-                                     type="number"
-                                     value={fraisLivraison}
-                                     onChange={(e) => setFraisLivraison(e.target.value)}
-                                     placeholder={order.fraisLivraison.toString()}
-                                   />
-                                 </div>
-
-                                  {(order.statut === "rejeté" || order.statut === "injoignable") && (
-                                   <div>
-                                     <label className="text-sm font-medium">Motif</label>
-                                     <Select value={selectedMotif} onValueChange={setSelectedMotif}>
-                                       <SelectTrigger>
-                                         <SelectValue placeholder="Sélectionner un motif" />
-                                       </SelectTrigger>
-                                       <SelectContent className="bg-background z-50">
-                                         {motifOptions.map(motif => (
-                                           <SelectItem key={motif} value={motif}>
-                                             {motif}
-                                           </SelectItem>
-                                         ))}
-                                       </SelectContent>
-                                     </Select>
-                                   </div>
-                                 )}
-
-                                 <Button className="w-full">
-                                   Sauvegarder les modifications
-                                 </Button>
-                               </div>
-                             </DialogContent>
-                           </Dialog>
-                         </td>
+                     {orders.map((order, index) => (
+                       <tr key={index} className="border-b border-border hover:bg-muted/30 transition-colors">
+                         <td className="py-3 px-4">{order.date}</td>
+                         <td className="py-3 px-4">{order.id}</td>
+                         <td className="py-3 px-4">{order.nomComplet}</td>
+                         <td className="py-3 px-4">{order.telephone}</td>
+                         <td className="py-3 px-4">{order.lieuLivraison}</td>
+                         <td className="py-3 px-4">{order.pays}</td>
+                         <td className="py-3 px-4">{order.nomProduit}</td>
+                         <td className="py-3 px-4">{order.prixProduit}</td>
+                         <td className="py-3 px-4">{order.quantite}</td>
+                         <td className="py-3 px-4">{order.prixTotal}</td>
+                         <td className="py-3 px-4">{order.fraisLivraison}</td>
                        </tr>
                      ))}
                    </tbody>

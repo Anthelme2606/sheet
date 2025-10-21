@@ -11,7 +11,7 @@ type AuthContextType = {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, fullName?: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
@@ -35,6 +35,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user) {
+          // S'assurer que la ligne de profil existe (ne pas bloquer l'UI)
+          void ensureProfile(session.user.id, session.user.email || '');
           setUser({
             id: session.user.id,
             email: session.user.email || '',
@@ -53,6 +55,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Écouter les changements d'état d'authentification
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
+        // Auto-création/normalisation du profil (ne pas bloquer l'UI)
+        void ensureProfile(session.user.id, session.user.email || '');
         setUser({
           id: session.user.id,
           email: session.user.email || '',
@@ -71,23 +75,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const login = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
+    // Optionnel: best effort to ensure profile without bloquer l'UI
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) void ensureProfile(user.id, user.email || '');
   };
 
-  const signUp = async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signUp({ email, password });
+  const signUp = async (email: string, password: string, fullName?: string) => {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          ...(fullName ? { full_name: fullName } : {}),
+        },
+      },
+    });
     if (error) throw error;
 
-    // Create a profile row with a generated public_id for the new user
     const newUser = data.user;
     if (newUser) {
-      const publicId = generatePublicId();
-      // upsert to avoid duplicate errors if row exists
-      const { error: upsertErr } = await supabase
-        .from('profiles')
-        .upsert({ id: newUser.id, public_id: publicId }, { onConflict: 'id' });
-      if (upsertErr) {
-        // Don't throw to avoid blocking auth flow, but log for debugging
-        console.error('Error creating profile row:', upsertErr);
+      await ensureProfile(newUser.id, newUser.email || '');
+      if (fullName && fullName.trim().length > 0) {
+        const { error: updNameErr } = await supabase
+          .from('profiles')
+          .update({ full_name: fullName.trim(), updated_at: new Date().toISOString() })
+          .eq('id', newUser.id);
+        if (updNameErr) console.error('Error setting profile full_name after signup:', updNameErr);
       }
     }
   };
@@ -168,4 +181,60 @@ function generatePublicId(): string {
     s += alphabet[bytes[i] % alphabet.length];
   }
   return `USR-${s}`;
+}
+
+// Garantit qu'une ligne existe dans public.profiles pour l'utilisateur donné
+// - crée la ligne si absente
+// - renseigne public_id si manquant (n'écrase pas si déjà défini)
+async function ensureProfile(userId: string, email: string) {
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, public_id')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (error && (error as any).code !== 'PGRST116') {
+      console.error('ensureProfile select error:', error);
+      return;
+    }
+
+    // Helper pour générer et tenter l'écriture d'un public_id unique
+    const setPublicId = async () => {
+      for (let i = 0; i < 3; i++) {
+        const pid = generatePublicId();
+        const { error: upd } = await supabase
+          .from('profiles')
+          .update({ public_id: pid, updated_at: new Date().toISOString() })
+          .is('public_id', null)
+          .eq('id', userId);
+        if (!upd) return true;
+        // 23505 = unique_violation
+        if ((upd as any).code !== '23505') {
+          console.error('ensureProfile setPublicId error:', upd);
+          return false;
+        }
+      }
+      return false;
+    };
+
+    if (!data) {
+      // Créer la ligne puis définir un public_id unique
+      const { error: insErr } = await supabase
+        .from('profiles')
+        .insert({ id: userId, updated_at: new Date().toISOString() });
+      if (insErr) {
+        console.error('ensureProfile insert error:', insErr);
+        return;
+      }
+      await setPublicId();
+      return;
+    }
+
+    if (!data.public_id) {
+      await setPublicId();
+    }
+  } catch (e) {
+    console.error('ensureProfile unexpected error:', e);
+  }
 }

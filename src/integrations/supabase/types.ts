@@ -14,7 +14,146 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      orders: {
+        Row: {
+          id: string
+          user_id: string
+          product_name: string
+          client_name: string
+          country: string
+          status: "commande closée" | "en cours de livraison" | "livré" | "rejeté" | "injoignable"
+          amount: number
+          date: string
+          quantity: number
+          delivery_cost: number
+          rejection_reason?: string
+          product_cost: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          product_name: string
+          client_name: string
+          country: string
+          status?: "commande closée" | "en cours de livraison" | "livré" | "rejeté" | "injoignable"
+          amount: number
+          date: string
+          quantity: number
+          delivery_cost: number
+          rejection_reason?: string
+          product_cost: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          product_name?: string
+          client_name?: string
+          country?: string
+          status?: "commande closée" | "en cours de livraison" | "livré" | "rejeté" | "injoignable"
+          amount?: number
+          date?: string
+          quantity?: number
+          delivery_cost?: number
+          rejection_reason?: string
+          product_cost?: number
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      stock: {
+        Row: {
+          id: string
+          user_id: string
+          product_id: string
+          product_name: string
+          maroc: number
+          senegal: number
+          coteivoire: number
+          tunisie: number
+          cameroun: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          product_id: string
+          product_name: string
+          maroc?: number
+          senegal?: number
+          coteivoire?: number
+          tunisie?: number
+          cameroun?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          product_id?: string
+          product_name?: string
+          maroc?: number
+          senegal?: number
+          coteivoire?: number
+          tunisie?: number
+          cameroun?: number
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      profiles: {
+        Row: {
+          id: string
+          email: string
+          country?: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          email: string
+          country?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          email?: string
+          country?: string
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      user_ui_state: {
+        Row: {
+          user_id: string
+          orders_filters: Json
+          stock_prefs: Json
+          finance_prefs: Json
+          sheets_config: Json
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          orders_filters?: Json
+          stock_prefs?: Json
+          finance_prefs?: Json
+          sheets_config?: Json
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          orders_filters?: Json
+          stock_prefs?: Json
+          finance_prefs?: Json
+          sheets_config?: Json
+          updated_at?: string
+        }
+      }
     }
     Views: {
       [_ in never]: never
